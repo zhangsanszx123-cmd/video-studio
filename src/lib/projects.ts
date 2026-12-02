@@ -1,0 +1,55 @@
+import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
+export const defaultConfig: StudioConfig = { ratio:"9:16",pace:"紧凑",style:"写实电影",shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识" };
+export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true };
+export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
+export type Project = {
+  id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
+  step:1|2|3;createdAt:number;updatedAt:number;speechId?:string;finalVideoId?:string;coverUrl?:string;
+  meta:StoryMeta;render:RenderSettings;
+  /** Shot ids whose prompt changed after the image task was created. */
+  staleImages?:number[];
+  /** Narration changed since the speech asset was generated. */
+  speechStale?:boolean;
+};
+export function isProjectId(id: string){return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id);}
+export const projectSteps=[{slug:"setup",title:"文案设置"},{slug:"storyboard",title:"分镜制作"},{slug:"export",title:"合成导出"}] as const;
+
+const str=(v:unknown,max=2000)=>typeof v==="string"?v.slice(0,max):"";
+export function normalizeShot(value:unknown,index:number):Shot{
+  const s=(value&&typeof value==="object"?value:{}) as Record<string,unknown>;
+  const camera=str(s.camera,200),narration=str(s.narration,10000),transitionText=str(s.transition,200);
+  const keywords=Array.isArray(s.keywords)?s.keywords.filter((k):k is string=>typeof k==="string"&&!!k.trim()).map(k=>k.trim().slice(0,20)).filter(k=>narration.includes(k)).slice(0,3):[];
+  return {
+    id:Number.isInteger(s.id)&&(s.id as number)>0?s.id as number:index+1,
+    narration,imagePrompt:str(s.imagePrompt,4000),camera,
+    transition:isKey(transitionOptions,transitionText)?transitionText:guessTransition(transitionText),
+    shotType:shotTypes.includes(s.shotType as never)?s.shotType as Shot["shotType"]:"中景",
+    motion:isKey(motionOptions,s.motion)?s.motion:guessMotion(camera),
+    keywords,emotion:str(s.emotion,40),
+  };
+}
+export function normalizeConfig(value:unknown):StudioConfig{
+  const c={...defaultConfig,...(value&&typeof value==="object"?value:{})} as StudioConfig;
+  if(!platforms.includes(c.platform as never))c.platform=defaultConfig.platform;
+  if(!genres.includes(c.genre as never))c.genre=defaultConfig.genre;
+  return c;
+}
+export function normalizeRender(value:unknown):RenderSettings{
+  const r={...defaultRender,...(value&&typeof value==="object"?value:{})} as RenderSettings;
+  if(!isKey(captionStyles,r.captionStyle))r.captionStyle=defaultRender.captionStyle;
+  if(!Number.isInteger(r.captionSize)||r.captionSize<32||r.captionSize>120)r.captionSize=defaultRender.captionSize;
+  if(!Number.isFinite(r.captionPosition)||r.captionPosition<40||r.captionPosition>90)r.captionPosition=defaultRender.captionPosition;
+  if(!Number.isFinite(r.bgmVolume)||r.bgmVolume<0||r.bgmVolume>1)r.bgmVolume=defaultRender.bgmVolume;
+  for(const k of ["showHook","showEndCard","showProgress"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
+  if(r.bgmId!==undefined&&(typeof r.bgmId!=="string"||!isProjectId(r.bgmId)))delete r.bgmId;
+  return r;
+}
+export function normalizeMeta(value:unknown):StoryMeta{
+  const m=(value&&typeof value==="object"?value:{}) as Record<string,unknown>;
+  return {title:str(m.title,60),hook:str(m.hook,40),coverText:str(m.coverText,40),visualBible:str(m.visualBible,1500)};
+}
+/** Fills fields introduced after a project was first saved, so old projects keep working. */
+export function normalizeProject(value:Project):Project{
+  const shots=Array.isArray(value.shots)?value.shots.map(normalizeShot):[];
+  return {...value,config:normalizeConfig(value.config),shots,tasks:value.tasks&&typeof value.tasks==="object"?value.tasks:{},meta:normalizeMeta(value.meta),render:normalizeRender(value.render),staleImages:Array.isArray(value.staleImages)?value.staleImages.filter(n=>Number.isInteger(n)):[]};
+}

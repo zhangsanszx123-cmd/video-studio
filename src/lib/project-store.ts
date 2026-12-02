@@ -1,0 +1,43 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { defaultConfig, defaultRender, emptyMeta, isProjectId, normalizeConfig, normalizeMeta, normalizeProject, normalizeRender, normalizeShot, type Project } from "./projects";
+import { normalizeVisualStyle } from "./visual-styles";
+const directory=path.join(process.cwd(),".local","projects");
+function file(id:string){if(!isProjectId(id))throw new Error("项目ID无效。");return path.join(directory,`${id}.json`);}
+export async function getProject(id:string):Promise<Project>{const p=normalizeProject(JSON.parse(await readFile(file(id),"utf8")));p.config.style=normalizeVisualStyle(p.config.style);return p;}
+async function write(project:Project){await mkdir(directory,{recursive:true});const target=file(project.id);const temporary=`${target}.${randomUUID()}.tmp`;await writeFile(temporary,JSON.stringify(project));await rename(temporary,target);return project;}
+export async function listProjects(){await mkdir(directory,{recursive:true});const files=await readdir(directory);const projects=await Promise.all(files.filter(f=>isProjectId(f.replace(/\.json$/,""))).map(async f=>{try{return await getProject(f.slice(0,-5));}catch{return null;}}));return projects.filter((p):p is Project=>!!p).sort((a,b)=>b.updatedAt-a.updatedAt);}
+export async function createProject(input:unknown){const now=Date.now();const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:{...defaultRender}};return write(apply(p,input));}
+function apply(project:Project,value:unknown):Project {
+  if(!value || typeof value!=="object")return project;
+  const input=value as Record<string,unknown>;const next={...project};
+  if(typeof input.name==="string")next.name=input.name.trim().slice(0,80)||"未命名项目";
+  if(typeof input.text==="string"){if(input.text.length>10000)throw new Error("文案不能超过10000字。");next.text=input.text;}
+  if(input.config&&typeof input.config==="object"){
+    const c=normalizeConfig(input.config);
+    if(!["9:16","16:9"].includes(c.ratio)||!["紧凑","标准"].includes(c.pace)||typeof c.style!=="string"||c.style.length>500||!["1k","2k","4k"].includes(c.imageResolution||"1k")||!["精简","标准","细致"].includes(c.shotDensity||"精简"))throw new Error("项目设置无效。");
+    c.style=normalizeVisualStyle(c.style);
+    next.config=c;
+  }
+  if(Array.isArray(input.shots)){
+    if(input.shots.length>40||input.shots.some(s=>!s||!Number.isInteger(s.id)||["narration","imagePrompt"].some(k=>typeof s[k]!=="string")))throw new Error("分镜数据无效。");
+    next.shots=input.shots.map(normalizeShot);
+    if(new Set(next.shots.map(s=>s.id)).size!==next.shots.length)throw new Error("分镜编号重复。");
+  }
+  if(input.tasks&&typeof input.tasks==="object"&&!Array.isArray(input.tasks)){
+    const tasks=input.tasks as Record<number,string>;
+    if(Object.values(tasks).some(id=>typeof id!=="string"||! /^[a-zA-Z0-9_-]{1,200}$/.test(id)))throw new Error("图片任务数据无效。");
+    next.tasks=tasks;
+  }
+  if(input.meta)next.meta=normalizeMeta(input.meta);
+  if(input.render)next.render=normalizeRender(input.render);
+  if(Array.isArray(input.staleImages))next.staleImages=input.staleImages.filter(n=>Number.isInteger(n)).slice(0,40);
+  if(typeof input.speechStale==="boolean")next.speechStale=input.speechStale;
+  if([1,2,3].includes(Number(input.step)))next.step=Number(input.step) as Project["step"];
+  for(const k of ["speechId","finalVideoId"] as const){if(input[k]===null||input[k]==="")delete next[k];else if(typeof input[k]==="string"&&isProjectId(input[k]))next[k]=input[k];}
+  if(input.coverUrl===null||input.coverUrl==="")delete next.coverUrl;else if(typeof input.coverUrl==="string"&&/^(https:\/\/|\/api\/(assets|videos)\/)/.test(input.coverUrl))next.coverUrl=input.coverUrl;
+  next.updatedAt=Date.now();return next;
+}
+export async function updateProject(id:string,input:unknown){return write(apply(await getProject(id),input));}

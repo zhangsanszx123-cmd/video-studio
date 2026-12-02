@@ -1,0 +1,28 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { defaultRender, normalizeProject, normalizeRender, type Project } from "./projects";
+
+test("legacy project gains new fields with sensible defaults", () => {
+  const legacy = { id: "x", name: "旧", text: "t", config: { ratio: "9:16", pace: "紧凑", style: "写实电影" }, tasks: { 1: "task_1" }, step: 2, createdAt: 1, updatedAt: 1,
+    shots: [{ id: 1, narration: "第一句。", imagePrompt: "p", camera: "缓慢拉远", transition: "闪白切换" }] } as unknown as Project;
+  const p = normalizeProject(legacy);
+  assert.equal(p.config.platform, "抖音");
+  assert.equal(p.config.genre, "知识");
+  assert.deepEqual(p.render, defaultRender);
+  assert.deepEqual(p.meta, { title: "", hook: "", coverText: "", visualBible: "" });
+  assert.equal(p.shots[0].motion, "pull");
+  assert.equal(p.shots[0].transition, "flash");
+  assert.equal(p.shots[0].shotType, "中景");
+  assert.deepEqual(p.shots[0].keywords, []);
+  assert.deepEqual(p.tasks, { 1: "task_1" });
+});
+
+test("render settings reject out-of-range values", () => {
+  const r = normalizeRender({ captionStyle: "neon", captionSize: 500, captionPosition: 10, bgmVolume: 3, showHook: "yes", bgmId: "../etc" });
+  assert.equal(r.captionStyle, "douyin");
+  assert.equal(r.captionSize, defaultRender.captionSize);
+  assert.equal(r.captionPosition, defaultRender.captionPosition);
+  assert.equal(r.bgmVolume, defaultRender.bgmVolume);
+  assert.equal(r.showHook, true);
+  assert.equal(r.bgmId, undefined);
+});

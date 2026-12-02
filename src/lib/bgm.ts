@@ -1,0 +1,20 @@
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import { isProjectId } from "./projects";
+
+export const bgmDirectory = path.join(process.cwd(), ".local", "bgm");
+export const bgmTypes: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", aac: "audio/aac", ogg: "audio/ogg" };
+export const MAX_BGM_BYTES = 30 * 1024 * 1024;
+
+export function bgmPath(id: string, extension: string) {
+  if (!isProjectId(id) || !(extension in bgmTypes || extension === "json")) throw new Error("背景音乐 ID 无效。");
+  return path.join(bgmDirectory, `${id}.${extension}`);
+}
+export async function findBgm(id: string) {
+  if (!isProjectId(id)) throw new Error("背景音乐 ID 无效。");
+  const files = await readdir(bgmDirectory).catch(() => [] as string[]);
+  const name = files.find(f => f.startsWith(`${id}.`) && f.slice(id.length + 1) in bgmTypes);
+  if (!name) throw new Error("背景音乐不存在，请重新上传。");
+  const extension = name.slice(id.length + 1);
+  return { file: path.join(bgmDirectory, name), extension, type: bgmTypes[extension] };
+}

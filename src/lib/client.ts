@@ -1,0 +1,60 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+
+export async function api<T = Record<string, unknown>>(url: string, init?: RequestInit & { json?: unknown; timeout?: number }): Promise<T> {
+  const { json, timeout = 120_000, ...rest } = init || {};
+  const response = await fetch(url, {
+    cache: "no-store", ...rest, signal: AbortSignal.timeout(timeout),
+    ...(json !== undefined ? { method: rest.method || "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(json) } : {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
+  return data as T;
+}
+export const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback;
+export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+export type ImageState = { status: string; progress: number; url?: string; error?: string };
+export const imageDone = (s?: ImageState) => s?.status === "completed" && !!s.url;
+export const imageFailed = (s?: ImageState) => !!s && (s.status === "failed" || !!s.error);
+
+/** Polls every image task until it completes or fails; local cache hits return instantly. */
+export function useImageTasks(taskIds: string[]) {
+  const [states, setStates] = useState<Record<string, ImageState>>({});
+  const [tick, setTick] = useState(0);
+  const settled = useRef(new Set<string>());
+  const key = [...new Set(taskIds)].sort().join(",");
+  useEffect(() => {
+    let cancelled = false; let timer: ReturnType<typeof setTimeout>;
+    const ids = key ? key.split(",") : [];
+    async function poll() {
+      const pending = ids.filter(id => !settled.current.has(id));
+      await Promise.all(pending.map(async id => {
+        let state: ImageState;
+        try { state = await api<ImageState>(`/api/images/${encodeURIComponent(id)}`, { timeout: 60_000 }); }
+        catch (e) { state = { status: "query_error", progress: 0, error: message(e, "查询失败") }; }
+        if (state.status === "completed" && !state.url) state = { ...state, error: "任务已完成，但没有返回图片。" };
+        if (imageDone(state) || imageFailed(state)) settled.current.add(id);
+        if (!cancelled) setStates(prev => ({ ...prev, [id]: state }));
+      }));
+      if (!cancelled && ids.some(id => !settled.current.has(id))) timer = setTimeout(poll, 5000);
+    }
+    poll();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [key, tick]);
+  /** Re-query tasks that ended in a query error (network hiccups), without re-submitting them. */
+  const retry = () => { for (const [id, s] of Object.entries(states)) if (s.status === "query_error") settled.current.delete(id); setTick(n => n + 1); };
+  return { states, retry };
+}
+
+export type Job = { id: string; status: string; stage: string; progress: number; url?: string; seconds?: number; hasCover?: boolean; hasBgm?: boolean; kind?: string };
+export const jobActive = (job?: Job | null) => !!job && ["queued", "rendering"].includes(job.status);
+
+export async function generateSpeech(text: string) {
+  const response = await fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(180_000) });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "生成配音失败。");
+  const id = response.headers.get("X-Speech-Id");
+  await response.arrayBuffer();
+  if (!id) throw new Error("未获得配音记录，请重试。");
+  return id;
+}

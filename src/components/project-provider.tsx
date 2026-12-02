@@ -1,0 +1,63 @@
+"use client";
+import Link from "next/link";
+import { createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode } from "react";
+import { usePathname,useRouter } from "next/navigation";
+import { normalizeProject,projectSteps,type Project } from "@/lib/projects";
+import { normalizeVisualStyle } from "@/lib/visual-styles";
+type ContextValue={project:Project;update:(patch:Partial<Project>)=>void;save:()=>Promise<void>;locked:boolean;setLocked:(locked:boolean)=>void};
+const Context=createContext<ContextValue|null>(null);
+export function useProject(){const value=useContext(Context);if(!value)throw new Error("项目尚未加载。");return value;}
+
+export default function ProjectProvider({id,children}:{id:string;children:ReactNode}){
+  const [project,setProject]=useState<Project|null>(null);const [error,setError]=useState("");const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving">("saved");const [locked,setLocked]=useState(false);
+  const current=useRef<Project|null>(null),dirty=useRef(false),saveChain=useRef<Promise<void>>(Promise.resolve());
+  const router=useRouter(),pathname=usePathname();
+  const active=projectSteps.findIndex(s=>pathname.endsWith(`/${s.slug}`));
+  const save=useCallback(async()=>{
+    const snapshot=current.current;if(!snapshot||!dirty.current)return;
+    const snapshotText=JSON.stringify(snapshot);
+    saveChain.current=saveChain.current.catch(()=>{}).then(async()=>{
+      setSaveState("saving");
+      try{
+        const r=await fetch(`/api/projects/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:snapshotText});
+        if(!r.ok){const data=await r.json();throw new Error(data.error||"保存项目失败。");}
+        if(JSON.stringify(current.current)===snapshotText){dirty.current=false;try{localStorage.removeItem(`yingke-project-draft:${id}`);}catch{}}
+        setError("");
+      }catch(e){setError(e instanceof Error?e.message:"保存失败。");throw e;}
+      finally{setSaveState(dirty.current?"dirty":"saved");}
+    });
+    return saveChain.current;
+  },[id]);
+  const update=useCallback((patch:Partial<Project>)=>{
+    if(!current.current)return;
+    const next={...current.current,...patch,id,updatedAt:Date.now()};current.current=next;dirty.current=true;setSaveState("dirty");setProject(next);
+    try{localStorage.setItem(`yingke-project-draft:${id}`,JSON.stringify(next));}catch{}
+  },[id]);
+  useEffect(()=>{
+    let cancelled=false;
+    fetch(`/api/projects/${id}`,{cache:"no-store"}).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error);return data;}).then((data:Project)=>{
+      if(cancelled)return;
+      try{const cached=JSON.parse(localStorage.getItem(`yingke-project-draft:${id}`)||"null");if(cached?.id===id&&cached.updatedAt>data.updatedAt){data=cached;dirty.current=true;setSaveState("dirty");}}catch{}
+      data=normalizeProject(data);data.config.style=normalizeVisualStyle(data.config.style);current.current=data;setProject(data);
+    }).catch(e=>{if(!cancelled)setError(e.message||"读取项目失败。");});
+    return()=>{cancelled=true;};
+  },[id]);
+  useEffect(()=>{if(!project||saveState!=="dirty")return;const timer=setTimeout(()=>{save().catch(()=>{});},500);return()=>clearTimeout(timer);},[project,saveState,save]);
+  const loadedId=project?.id;
+  useEffect(()=>{const loaded=current.current;if(loaded&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
+  useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(locked){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",before);return()=>window.removeEventListener("beforeunload",before);},[locked]);
+  async function navigate(step:number){if(locked)return;if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step===2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
+  async function home(){if(locked)return;try{await save();router.push("/");}catch{}}
+  if(!project)return <div className="app-loading"><span className="brand-mark" aria-hidden>映</span><p role="status">{error||"正在打开项目…"}</p>{error&&<Link className="button ghost" href="/">返回项目列表</Link>}</div>;
+  return <Context.Provider value={{project,update,save,locked,setLocked}}><div className="app-shell">
+    <header className="app-header">
+      <button className="brand" disabled={locked} onClick={home} aria-label="返回项目列表"><span className="brand-mark" aria-hidden>映</span><span className="brand-name">映刻</span></button>
+      <span className="header-divider" aria-hidden/>
+      <strong className="header-project" title={project.name}>{project.name}</strong>
+      <nav className="stepper" aria-label="视频制作流程">{projectSteps.map((step,index)=><button key={step.slug} aria-current={active===index?"step":undefined} className={active===index?"is-current":index<active?"is-done":""} disabled={locked} onClick={()=>navigate(index)}><span aria-hidden>{index<active?"✓":index+1}</span>{step.title}</button>)}</nav>
+      <span className={`save-state is-${saveState}`} role="status">{saveState==="saving"?"保存中":saveState==="dirty"?"有未保存的修改":"已保存"}</span>
+    </header>
+    {error&&<div className="banner is-error" role="alert"><span>{error}</span><button className="link-button" onClick={()=>save().catch(()=>{})}>重试保存</button></div>}
+    <main className="app-main">{children}</main>
+  </div></Context.Provider>;
+}

@@ -1,0 +1,21 @@
+import type { Shot } from "./contracts";
+import { buildFinalProps, estimateWords } from "./final-props";
+import type { Project } from "./projects";
+import type { TimedWord } from "./subtitles";
+import type { ImageState } from "./client";
+
+type Speech = { id: string; words: TimedWord[]; seconds: number };
+
+/** Builds Player props from browser state: real speech timing when available, estimated timing otherwise. */
+export function previewProps(project: Project, states: Record<string, ImageState>, options: { shots?: Shot[]; speech?: Speech; hook?: boolean; endCard?: boolean } = {}) {
+  const shots = options.shots || project.shots;
+  const speech = options.speech;
+  const words = speech?.words.length ? speech.words : estimateWords(shots.map(s => s.narration).join(""));
+  const image = (shot: Shot) => { const s = states[project.tasks[shot.id]]; return s?.status === "completed" && s.url ? s.url : ""; };
+  return buildFinalProps({
+    ratio: project.config.ratio, shots, meta: project.meta, words, audioSeconds: speech?.seconds || 0, imageSrc: image,
+    render: { ...project.render, showHook: options.hook ?? project.render.showHook, showEndCard: options.endCard ?? project.render.showEndCard },
+    narrationSrc: speech ? `/api/speech/${speech.id}` : undefined,
+    bgmSrc: project.render.bgmId ? `/api/bgm/${project.render.bgmId}` : undefined,
+  });
+}

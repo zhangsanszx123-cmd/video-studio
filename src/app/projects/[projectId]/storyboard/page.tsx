@@ -1,0 +1,138 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useProject } from "@/components/project-provider";
+import ShotCard from "@/components/shot-card";
+import ProductionRunner, { imagePayload, shotsNeedingImages } from "@/components/production-runner";
+import VideoPreview from "@/components/video-preview";
+import { api, imageDone, message, useImageTasks } from "@/lib/client";
+import type { Shot } from "@/lib/contracts";
+import type { StoryMeta } from "@/lib/contracts";
+import { plainText } from "@/lib/storyboard";
+import { previewProps } from "@/lib/preview";
+import { CHARS_PER_SECOND } from "@/lib/script-check";
+
+export default function Storyboard() {
+  const { project, update, save, locked, setLocked } = useProject(); const router = useRouter();
+  const [splitting, setSplitting] = useState(false), [submitting, setSubmitting] = useState<number[]>([]), [notice, setNotice] = useState("");
+  const [preview, setPreview] = useState<Shot | null>(null), [zoom, setZoom] = useState("");
+  const { states } = useImageTasks(Object.values(project.tasks));
+  const busy = locked || splitting;
+  useEffect(() => { setLocked(splitting); return () => setLocked(false); }, [splitting, setLocked]);
+  const firstTask = project.tasks[project.shots[0]?.id];
+  const firstUrl = firstTask ? states[firstTask]?.url : undefined;
+  useEffect(() => { if (firstUrl && !project.coverUrl) update({ coverUrl: firstUrl }); }, [firstUrl, project.coverUrl, update]);
+
+  async function split() {
+    if (busy) return;
+    if (project.shots.length && !window.confirm("重新拆分会替换当前全部分镜和画面，确定继续？")) return;
+    setSplitting(true); setNotice("");
+    try {
+      const data = await api<{ shots: Shot[]; meta: StoryMeta }>("/api/storyboard", { json: { text: project.text, ...project.config }, timeout: 330_000 });
+      update({ shots: data.shots, meta: data.meta, tasks: {}, staleImages: [], speechStale: true, coverUrl: "", finalVideoId: "", step: 2 });
+      setNotice(`已拆成 ${data.shots.length} 个镜头，可逐镜修改，或直接点右侧“一键生成成片”。`);
+    } catch (e) { setNotice(message(e, "拆分分镜失败。")); }
+    finally { setSplitting(false); }
+  }
+  async function generate(targets: Shot[]) {
+    if (!targets.length) { setNotice("每个镜头都已有画面。要重做某一镜，点它的“重新生成画面”。"); return; }
+    setSubmitting(ids => [...ids, ...targets.map(s => s.id)]); setNotice("");
+    try {
+      let tasks = { ...project.tasks }, stale = [...(project.staleImages || [])];
+      for (const shot of targets) {
+        const { id } = await api<{ id: string }>("/api/images", { json: imagePayload(project, shot), timeout: 180_000 });
+        tasks = { ...tasks, [shot.id]: id }; stale = stale.filter(n => n !== shot.id);
+        update({ tasks, staleImages: stale });
+      }
+    } catch (e) { setNotice(message(e, "提交生图失败。")); }
+    finally { setSubmitting(ids => ids.filter(id => !targets.some(s => s.id === id))); }
+  }
+
+  // Editing helpers keep derived flags honest: narration edits invalidate speech, prompt edits invalidate images.
+  function setShots(shots: Shot[], extra: Partial<typeof project> = {}) {
+    const narrationChanged = shots.map(s => s.narration).join("") !== project.shots.map(s => s.narration).join("");
+    update({ shots, ...(narrationChanged ? { speechStale: true } : {}), ...extra });
+  }
+  function change(id: number, patch: Partial<Shot>) {
+    const shots = project.shots.map(s => s.id === id ? { ...s, ...patch } : s);
+    const visual = ("imagePrompt" in patch || "shotType" in patch) && project.tasks[id];
+    setShots(shots, visual ? { staleImages: [...new Set([...(project.staleImages || []), id])] } : {});
+  }
+  function move(index: number, delta: -1 | 1) { const shots = [...project.shots]; [shots[index], shots[index + delta]] = [shots[index + delta], shots[index]]; setShots(shots); }
+  function merge(index: number) {
+    const a = project.shots[index], b = project.shots[index + 1];
+    const merged: Shot = { ...a, narration: a.narration + b.narration, keywords: [...new Set([...a.keywords, ...b.keywords])].slice(0, 3) };
+    const tasks = { ...project.tasks }; delete tasks[b.id];
+    setShots(project.shots.flatMap((s, i) => i === index ? [merged] : i === index + 1 ? [] : [s]), { tasks, staleImages: (project.staleImages || []).filter(n => n !== b.id) });
+  }
+  function splitAt(index: number, at: number) {
+    const shot = project.shots[index];
+    const head = shot.narration.slice(0, at), tail = shot.narration.slice(at);
+    if (!head.trim() || !tail.trim()) { setNotice("把光标放在旁白中间要断开的位置，再点“拆分”。"); return; }
+    const id = Math.max(...project.shots.map(s => s.id)) + 1;
+    const second: Shot = { ...shot, id, narration: tail, keywords: shot.keywords.filter(k => tail.includes(k)), transition: "cut" };
+    setShots(project.shots.flatMap((s, i) => i === index ? [{ ...shot, narration: head, keywords: shot.keywords.filter(k => head.includes(k)) }, second] : [s]));
+    setNotice(`已拆出新镜头 ${index + 2}，它还没有画面。`);
+  }
+  function remove(index: number) {
+    const shot = project.shots[index];
+    if (!window.confirm(`删除分镜 ${index + 1}？它的旁白也会从成片中去掉。`)) return;
+    const tasks = { ...project.tasks }; delete tasks[shot.id];
+    setShots(project.shots.filter((_, i) => i !== index), { tasks });
+  }
+  function exportShots() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ name: project.name, meta: project.meta, config: project.config, shots: project.shots }, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = "storyboard.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const meta = project.meta, setMeta = (patch: Partial<StoryMeta>) => update({ meta: { ...meta, ...patch } });
+  const drift = project.shots.length > 0 && plainText(project.shots.map(s => s.narration).join("")) !== plainText(project.text);
+  const seconds = project.shots.map(s => Math.max(1, plainText(s.narration).length / CHARS_PER_SECOND));
+  const total = seconds.reduce((a, b) => a + b, 0);
+  const missing = shotsNeedingImages(project, states);
+
+  return <div className="page">
+    <div className="page-head">
+      <div><h1>分镜</h1><p>{project.shots.length ? `${project.shots.length} 个镜头，约 ${Math.round(total)} 秒。改旁白、景别、运镜和关键词，右侧一键出片。` : "把文案拆成有节奏的镜头：开头钩子、冲突、反转、金句、引导。"}</p></div>
+      <div className="head-actions">
+        {!!project.shots.length && <><button className="button ghost" onClick={exportShots}>导出分镜 JSON</button><button className="button secondary" disabled={busy || !missing.length} onClick={() => generate(missing)}>{missing.length ? `生成缺少的 ${missing.length} 张画面` : "画面已齐"}</button></>}
+        <button className={`button ${project.shots.length ? "ghost" : "primary large"}`} disabled={busy || !project.text.trim()} onClick={split}>{splitting ? "正在拆分，约需 1–2 分钟…" : project.shots.length ? "重新拆分" : "拆分分镜"}</button>
+      </div>
+    </div>
+    {notice && <div className="banner" role="status">{notice}</div>}
+    {drift && <div className="banner is-warn" role="status">分镜旁白和第一步的原文不一致。成片按分镜旁白配音；如果是误改，可以重新拆分。</div>}
+    {splitting && !project.shots.length && <div className="shot-list" aria-busy>{[0, 1, 2].map(i => <div key={i} className="shot-card skeleton" />)}</div>}
+    {project.shots.length ? <div className="board-layout">
+      <div className="board-main">
+        <section className="surface story-meta" aria-label="标题与包装">
+          <label className="field"><span>视频标题（顶部标题条）</span><input className="input" maxLength={30} value={meta.title} disabled={busy} onChange={e => setMeta({ title: e.target.value })} /></label>
+          <label className="field"><span>开头钩子大字（前 2 秒）</span><input className="input" maxLength={14} value={meta.hook} disabled={busy} onChange={e => setMeta({ hook: e.target.value })} /></label>
+          <label className="field"><span>封面大字</span><input className="input" maxLength={12} value={meta.coverText} disabled={busy} onChange={e => setMeta({ coverText: e.target.value })} /></label>
+          <label className="field wide"><span>统一视觉设定：主角外貌、服装、场景、色调。每张图都会带上，人物前后更一致</span><textarea className="input" rows={2} maxLength={1500} value={meta.visualBible} disabled={busy} onChange={e => setMeta({ visualBible: e.target.value })} /></label>
+        </section>
+        <nav className="filmstrip" aria-label="镜头时间线">{project.shots.map((s, i) => {
+          const state = states[project.tasks[s.id]];
+          return <a key={s.id} href={`#shot-${s.id}`} style={{ flexGrow: seconds[i] }} className={`film-frame ${imageDone(state) ? "has-image" : ""}`} title={s.narration}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
+            {imageDone(state) && <img src={state!.url} alt="" />}
+            <span>{i + 1}</span><small>{seconds[i].toFixed(1)}s</small>
+          </a>;
+        })}</nav>
+        <div className="shot-list">{project.shots.map((s, i) => <ShotCard key={s.id} shot={s} index={i} count={project.shots.length} ratio={project.config.ratio}
+          image={states[project.tasks[s.id]]} hasTask={!!project.tasks[s.id]} stale={!!project.staleImages?.includes(s.id)} submitting={submitting.includes(s.id)} disabled={busy}
+          onChange={patch => change(s.id, patch)} onMove={d => move(i, d)} onMerge={() => merge(i)} onSplit={at => splitAt(i, at)} onDelete={() => remove(i)}
+          onGenerate={() => generate([s])} onPreview={() => setPreview(s)} onZoom={setZoom} />)}</div>
+      </div>
+      <aside className="board-side"><ProductionRunner states={states} /></aside>
+    </div> : !splitting && <div className="empty-state"><h2>还没有分镜</h2><p>点“拆分分镜”，按{project.config.platform}的{project.config.genre}类爆款结构编排镜头。旁白逐字保留原文。</p></div>}
+    <div className="page-actions"><button className="button ghost" disabled={busy} onClick={() => router.push(`/projects/${project.id}/setup`)}>上一步：文案</button><button className="button primary large" disabled={busy || !project.shots.length} onClick={async () => { try { update({ step: 3 }); await save(); router.push(`/projects/${project.id}/export`); } catch { setNotice("保存失败，请重试。"); } }}>下一步：成片与导出</button></div>
+    {preview && <div className="modal-backdrop" role="presentation" onClick={e => { if (e.target === e.currentTarget) setPreview(null); }}><div className="modal preview-modal" role="dialog" aria-modal="true" aria-label="单镜预览">
+      <header className="modal-head"><h2>分镜 {project.shots.findIndex(s => s.id === preview.id) + 1} 预览</h2><button className="button ghost" onClick={() => setPreview(null)}>关闭</button></header>
+      <VideoPreview autoPlay props={previewProps(project, states, { shots: [project.shots.find(s => s.id === preview.id) || preview], hook: false, endCard: false })} />
+      <p className="field-note">按约 4.5 字/秒估算时长，不带配音。整片预览请到下一步。</p>
+    </div></div>}
+    {zoom && <div className="modal-backdrop" role="presentation" onClick={() => setZoom("")}><div className="lightbox" role="dialog" aria-modal="true" aria-label="画面大图">
+      {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
+      <img src={zoom} alt="分镜画面大图" /><button className="button ghost" onClick={() => setZoom("")}>关闭</button>
+    </div></div>}
+  </div>;
+}

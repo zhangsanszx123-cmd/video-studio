@@ -1,0 +1,8 @@
+import path from "node:path";
+import type { Caption, TimedWord } from "./subtitles";
+export type SpeechAsset = { text: string; captions: Caption[]; words?: TimedWord[] };
+export const speechDirectory = path.join(process.cwd(), ".local", "speech");
+export function speechPath(id: string, extension: "mp3" | "json" | "srt") {
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) throw new Error("配音 ID 无效。");
+  return path.join(speechDirectory, `${id}.${extension}`);
+}
