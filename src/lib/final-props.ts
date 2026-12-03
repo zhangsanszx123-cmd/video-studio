@@ -10,6 +10,8 @@ export const HOOK_SECONDS = 2.4;
 const TRANSITION_SFX_GAP = 4 * FPS;
 const KEYWORD_SFX_GAP = 8 * FPS;
 const KEYWORD_GAP_FROM_TRANSITION = 3 * FPS;
+const OPENING_GAIN = 0.7;
+const OPENING_QUIET_FRAMES = FPS;
 
 export type FinalShot = { id: number; src: string; motion: Motion; shotType: ShotType; transition: TransitionKind; from: number; duration: number };
 export type FinalVideoProps = {
@@ -22,7 +24,7 @@ export type FinalVideoProps = {
 export type SfxCue = { name: SfxName; src: string; frame: number; gain?: number };
 
 /** Leave quiet stretches between effects, giving transitions priority over keywords. */
-export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string }): SfxCue[] {
+export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string; opening?: boolean }): SfxCue[] {
   const transitions: Omit<SfxCue, "src">[] = [];
   for (const shot of shots.slice(1)) {
     const moving = shot.transition === "whip" || shot.transition === "zoom";
@@ -33,13 +35,16 @@ export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption
     if (frame < 0 || (previous && frame - previous.frame < TRANSITION_SFX_GAP)) continue;
     transitions.push({ name: moving ? "whoosh" : "hit", frame });
   }
-  const cues = [...transitions];
+  const cues: Omit<SfxCue, "src">[] = [...transitions];
+  // The hook text punches in on frame 0; give it an impact hit and keep keyword pops out of its way.
+  if (options.opening) cues.push({ name: "hit", frame: 0, gain: OPENING_GAIN });
   let previousKeyword = -Infinity;
   for (const caption of options.captions ?? []) {
     for (const word of caption.words) {
       if (!word.keywordStart) continue;
       const frame = Math.ceil(word.start * FPS);
       if (frame - previousKeyword < KEYWORD_SFX_GAP) continue;
+      if (options.opening && frame < OPENING_QUIET_FRAMES) continue;
       if (transitions.some(cue => Math.abs(frame - cue.frame) < KEYWORD_GAP_FROM_TRANSITION)) continue;
       cues.push({ name: "pop", frame, gain: 0.35 });
       previousKeyword = frame;
@@ -80,7 +85,7 @@ export function buildFinalProps(input: {
   const keywords = shots.flatMap(s => s.keywords);
   const captions = kineticCaptions(words, keywords, ratio === "9:16" ? 12 : 18);
   const hook = render.showHook ? meta.hook.trim() : "";
-  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc }) : [];
+  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook }) : [];
   return {
     sfx, sfxVolume: render.sfxVolume,
     ratio, durationInFrames: speechFrames + endCardFrames, shots: finalShots, captions,

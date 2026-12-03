@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/components/project-provider";
 import ProductionRunner from "@/components/production-runner";
+import PublishCopyPanel from "@/components/publish-copy";
 import RenderSettings from "@/components/render-settings";
 import VideoPreview from "@/components/video-preview";
 import { generateSpeech, message, useImageTasks } from "@/lib/client";
@@ -57,6 +58,7 @@ export default function Export() {
       <div className="export-side">
         <RenderSettings value={project.render} disabled={locked} onChange={patch => update({ render: { ...project.render, ...patch } })} />
         <ProductionRunner states={states} showResult />
+        <PublishCopyPanel />
       </div>
     </div>
     <div className="page-actions"><button className="button ghost" disabled={locked} onClick={() => router.push(`/projects/${project.id}/storyboard`)}>上一步：分镜</button><span className="muted">成片保存在本机 .local 目录。</span></div>

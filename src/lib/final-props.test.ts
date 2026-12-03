@@ -38,7 +38,9 @@ test("the opening and end card stay quiet, with one soft pop for nearby keywords
   const { sfx, hook, endCardFrames } = buildFinalProps(input);
   assert.equal(hook, "开头");
   assert.ok(endCardFrames > 0);
-  assert.deepEqual(sfx.map(cue => [cue.name, cue.frame, cue.gain]), [["pop", 3, 0.35]]);
+  assert.deepEqual(sfx.map(cue => [cue.name, cue.frame, cue.gain]), [["hit", 0, 0.7]]);
+  const noHook = buildFinalProps({ ...input, render: { ...input.render, showHook: false } });
+  assert.deepEqual(noHook.sfx.map(cue => [cue.name, cue.frame, cue.gain]), [["pop", 3, 0.35]], "no hook, no opening hit");
   assert.deepEqual(buildFinalProps({ ...input, render: { ...input.render, sfx: false } }).sfx, []);
 });
 

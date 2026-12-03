@@ -61,6 +61,59 @@ export function parseModelJson(content: string): unknown {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+const SENTENCE_END = /[。！？!?；;…]/, CLAUSE_END = /[，,、：:]/;
+
+/**
+ * Re-slices the source text at the shot boundaries the model chose, so narration is guaranteed to equal
+ * the source. Used when the model dropped, repeated or reworded text but its shot structure is still
+ * usable; boundaries are mapped proportionally and snapped to nearby punctuation.
+ */
+export function repairNarration(raw: unknown, sourceText: string): unknown {
+  const data = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const shots = Array.isArray(data.shots) ? data.shots.filter((s): s is Record<string, unknown> => !!s && typeof s === "object") : [];
+  const source = Array.from(sourceText.trim());
+  const sourcePlain = plainText(sourceText).length;
+  const lengths = shots.map(s => plainText(typeof s.narration === "string" ? s.narration : "").length);
+  const total = lengths.reduce((a, b) => a + b, 0);
+  if (!shots.length || !sourcePlain || !total || total < sourcePlain * 0.6 || total > sourcePlain * 1.5) return raw;
+  // rawEnd[k] = raw index just after the k-th plain character; end punctuation directly after it is included.
+  const plainIndex: number[] = [];
+  source.forEach((ch, i) => { if (plainText(ch)) plainIndex.push(i + 1); });
+  const punctuationAfter = (k: number) => source[plainIndex[k - 1]];
+  const cuts: number[] = [];
+  let cumulative = 0, last = 0;
+  for (let i = 0; i < shots.length - 1; i++) {
+    cumulative += lengths[i];
+    let target = Math.round(cumulative * sourcePlain / total), best = target, bestScore = Infinity;
+    for (let k = Math.max(last + 1, target - 6); k <= Math.min(sourcePlain - 1, target + 6); k++) {
+      const p = punctuationAfter(k), score = Math.abs(k - target) + (p && SENTENCE_END.test(p) ? 0 : p && CLAUSE_END.test(p) ? 2 : 5);
+      if (score < bestScore) { best = k; bestScore = score; }
+    }
+    target = Math.min(sourcePlain - 1, Math.max(best, last + 1));
+    if (target > last && target < sourcePlain) { cuts.push(target); last = target; }
+  }
+  cuts.push(sourcePlain);
+  const kept: Record<string, unknown>[] = [];
+  let from = 0;
+  cuts.forEach((cut, i) => {
+    let end = plainIndex[cut - 1];
+    while (end < source.length && !plainText(source[end])) end++;
+    const narration = source.slice(from, end).join("").trim();
+    from = end;
+    if (narration) kept.push({ ...shots[Math.min(i, shots.length - 1)], narration });
+  });
+  return { ...data, shots: kept };
+}
+
+const NUMBER_KEYWORD = /\d+(?:\.\d+)?[%％]?(?:万|亿|年|岁|天|个|倍|次|步|元|块|秒|分钟|小时)?|[一二三四五六七八九十百千万]{1,3}(?:个|年|倍|次|步|条|种|天|岁|块)/;
+const EMPHASIS_KEYWORD = /不要|千万别|千万不要|从不|绝不|永远|一定|必须|最[\u4e00-\u9fa5]{1,2}|没有|不是|其实|真相|秘密|竟然|居然|恰恰/;
+
+/** Picks one impact word when the model supplied none: a number first, then emphasis/negation words. */
+export function fallbackKeywords(narration: string): string[] {
+  const hit = narration.match(NUMBER_KEYWORD) ?? narration.match(EMPHASIS_KEYWORD);
+  return hit && Array.from(hit[0]).length >= 2 ? [hit[0]] : [];
+}
+
 /** Validates model output against the source; returns problems instead of throwing so callers can retry. */
 export function validateStoryboard(raw: unknown, sourceText: string): { result?: StoryboardResult; problems: string[] } {
   const problems: string[] = [];
@@ -69,6 +122,7 @@ export function validateStoryboard(raw: unknown, sourceText: string): { result?:
   if (data.shots.length > 30) problems.push("分镜数量过多。");
   const shots = data.shots.slice(0, 30).map((s, i) => normalizeShot({ ...(s as object), id: i + 1 }, i));
   if (shots.some(s => !s.narration.trim() || !s.imagePrompt.trim())) problems.push("存在旁白或提示词为空的分镜。");
+  for (const s of shots) if (!s.keywords.length) s.keywords = fallbackKeywords(s.narration);
   const joined = plainText(shots.map(s => s.narration).join("")), source = plainText(sourceText);
   if (joined !== source) problems.push(joined.length < source.length ? "旁白有遗漏，必须逐字保留原文。" : joined.length > source.length ? "旁白有重复或新增内容，必须逐字保留原文。" : "旁白被改写，必须逐字保留原文。");
   // Enforce adjacent shot-type contrast deterministically rather than asking the model again.

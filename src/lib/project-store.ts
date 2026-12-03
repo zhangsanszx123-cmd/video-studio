@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultConfig, defaultRender, emptyMeta, isEmptyProject, isProjectId, normalizeConfig, normalizeMeta, normalizeProject, normalizeRender, normalizeShot, type Project } from "./projects";
+import { normalizePublishCopy } from "./publish-copy";
 import { withLock } from "./lock";
 import { normalizeVisualStyle } from "./visual-styles";
 const directory=path.join(process.env.VIDEO_STUDIO_DATA_DIR||path.join(process.cwd(),".local"),"projects");
@@ -34,6 +35,7 @@ function apply(project:Project,value:unknown):Project {
   if(Array.isArray(input.shots)){
     if(input.shots.length>40||input.shots.some(s=>!s||!Number.isInteger(s.id)||["narration","imagePrompt"].some(k=>typeof s[k]!=="string")))throw new Error("分镜数据无效。");
     next.shots=input.shots.map(normalizeShot);
+    if(next.shots.map(x=>x.narration).join("")!==project.shots.map(x=>x.narration).join(""))delete next.publish;
     if(new Set(next.shots.map(s=>s.id)).size!==next.shots.length)throw new Error("分镜编号重复。");
   }
   if(input.tasks&&typeof input.tasks==="object"&&!Array.isArray(input.tasks)){
@@ -43,6 +45,7 @@ function apply(project:Project,value:unknown):Project {
   }
   if(input.meta)next.meta=normalizeMeta(input.meta);
   if(input.render)next.render=normalizeRender(input.render);
+  if(input.publish===null)delete next.publish;else if(input.publish&&typeof input.publish==="object")next.publish=normalizePublishCopy(input.publish);
   if(Array.isArray(input.staleImages))next.staleImages=input.staleImages.filter(n=>Number.isInteger(n)).slice(0,40);
   if(typeof input.speechStale==="boolean")next.speechStale=input.speechStale;
   if([1,2,3].includes(Number(input.step)))next.step=Number(input.step) as Project["step"];

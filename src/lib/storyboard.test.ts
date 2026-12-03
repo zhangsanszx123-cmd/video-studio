@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseModelJson, plainText, storyboardMessages, targetShotCount, validateStoryboard } from "./storyboard";
+import { fallbackKeywords, parseModelJson, plainText, repairNarration, storyboardMessages, targetShotCount, validateStoryboard } from "./storyboard";
 
 const source = "道家识人术就一条：反过来看。不看相，不问卦，就看一样，看他多什么。一个人拼命往外显摆的，恰恰是他最缺的。";
 const shot = (narration: string, extra: Record<string, unknown> = {}) => ({ narration, imagePrompt: "画面", shotType: "特写", motion: "push", transition: "flash", keywords: [], ...extra });
@@ -48,6 +48,30 @@ test("missing, duplicated and rewritten narration are reported", () => {
 
 test("punctuation differences are tolerated", () => {
   assert.deepEqual(validateStoryboard({ shots: [shot(source.replace(/[，。：]/g, " "))] }, source).problems, []);
+});
+
+test("repairNarration re-cuts the source at the model's boundaries", () => {
+  const damaged = { shots: [shot("道家识人术就一条：反过来看。"), shot("不看相，不问卦，看他多什么。"), shot("一个人拼命往外显摆的，恰恰是他最缺的东西。")] };
+  assert.notDeepEqual(validateStoryboard(damaged, source).problems, []);
+  const fixed = validateStoryboard(repairNarration(damaged, source), source);
+  assert.deepEqual(fixed.problems, []);
+  assert.equal(fixed.result!.shots.length, 3);
+  assert.equal(plainText(fixed.result!.shots.map(s => s.narration).join("")), plainText(source));
+  assert.match(fixed.result!.shots[0].narration, /反过来看。$/, "cut snaps to the sentence end");
+});
+
+test("repairNarration gives up when the model output is nowhere near the source", () => {
+  const far = { shots: [shot("完全无关的一句话")] };
+  assert.equal(repairNarration(far, source), far);
+});
+
+test("fallbackKeywords prefers numbers, then emphasis words", () => {
+  assert.deepEqual(fallbackKeywords("他三年赚了500万"), ["三年"]);
+  assert.deepEqual(fallbackKeywords("只用了50%的力气"), ["50%"]);
+  assert.deepEqual(fallbackKeywords("千万别相信这句话"), ["千万别"]);
+  assert.deepEqual(fallbackKeywords("今天天气很好"), []);
+  const { result } = validateStoryboard({ shots: [shot(source, { keywords: [] })] }, source);
+  assert.ok(result!.shots[0].keywords.length <= 1);
 });
 
 test("prompt carries platform, genre and target count", () => {

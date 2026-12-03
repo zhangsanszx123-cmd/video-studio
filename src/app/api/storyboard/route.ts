@@ -1,6 +1,6 @@
 import { providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
 import { genres, platforms, type Genre, type Platform } from "@/lib/contracts";
-import { densityChars, parseModelJson, storyboardMessages, validateStoryboard, type Density } from "@/lib/storyboard";
+import { densityChars, parseModelJson, repairNarration, storyboardMessages, validateStoryboard, type Density } from "@/lib/storyboard";
 import { styleDescription } from "@/lib/visual-styles";
 export const runtime = "nodejs";
 
@@ -64,6 +64,11 @@ export async function POST(request: Request) {
           if (parsed) {
             const checked = validateStoryboard(parsed, text);
             problems = checked.problems;
+            if (problems.length && problems.every(p => /旁白|原文/.test(p))) {
+              // Keep the model's shot structure but re-cut the real source text, instead of paying for another full rewrite.
+              const repaired = validateStoryboard(repairNarration(parsed, text), text);
+              if (!repaired.problems.length && repaired.result) { send({ type: "result", ...repaired.result, shotDensity: density, targetShots, repaired: true }); controller.close(); return; }
+            }
             if (!problems.length && checked.result) { send({ type: "result", ...checked.result, shotDensity: density, targetShots }); controller.close(); return; }
           }
           send({ type: "progress", stage: `校验未通过（${problems.join("；")}），自动重写一次`, shots: 0, targetShots });

@@ -1,3 +1,4 @@
+import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
 export const defaultConfig: StudioConfig = { ratio:"9:16",pace:"紧凑",style:"写实电影",shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识" };
 export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6 };
@@ -12,6 +13,7 @@ export type Project = {
   speechStale?:boolean;
   /** Incremented on every save; clients send it back so concurrent saves can be detected. */
   revision?:number;
+  publish?:PublishCopy;
 };
 /** A project the user opened but never worked on: default name, no script, no shots, no media. */
 export function isEmptyProject(p:Pick<Project,"name"|"text"|"shots"|"speechId"|"finalVideoId">){
@@ -58,5 +60,5 @@ export function normalizeMeta(value:unknown):StoryMeta{
 /** Fills fields introduced after a project was first saved, so old projects keep working. */
 export function normalizeProject(value:Project):Project{
   const shots=Array.isArray(value.shots)?value.shots.map(normalizeShot):[];
-  return {...value,config:normalizeConfig(value.config),shots,tasks:value.tasks&&typeof value.tasks==="object"?value.tasks:{},meta:normalizeMeta(value.meta),render:normalizeRender(value.render),staleImages:Array.isArray(value.staleImages)?value.staleImages.filter(n=>Number.isInteger(n)):[]};
+  return {...value,publish:value.publish?normalizePublishCopy(value.publish):undefined,config:normalizeConfig(value.config),shots,tasks:value.tasks&&typeof value.tasks==="object"?value.tasks:{},meta:normalizeMeta(value.meta),render:normalizeRender(value.render),staleImages:Array.isArray(value.staleImages)?value.staleImages.filter(n=>Number.isInteger(n)):[]};
 }
