@@ -1,12 +1,20 @@
 export const CHARS_PER_SECOND = 4.5;
+export const SPEECH_SPEED = { min: 0.8, max: 1.5, step: 0.05, default: 1 } as const;
+/** Clamps a user/stored speed to the supported range; anything invalid becomes 1.0x. */
+export function normalizeSpeed(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return SPEECH_SPEED.default;
+  return Math.round(Math.min(SPEECH_SPEED.max, Math.max(SPEECH_SPEED.min, n)) * 100) / 100;
+}
+export const charsPerSecond = (speed?: number) => CHARS_PER_SECOND * normalizeSpeed(speed ?? 1);
 export type Check = { ok: boolean; label: string; tip: string };
 
 const spoken = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, "").length;
 const sentences = (text: string) => text.split(/(?<=[。！？!?；;\n])/).map(s => s.trim()).filter(Boolean);
 
 /** Quick heuristics for short-video scripts; advice only, never blocks the user. */
-export function checkScript(text: string, platform = "抖音") {
-  const chars = spoken(text), seconds = chars / CHARS_PER_SECOND;
+export function checkScript(text: string, platform = "抖音", speed = 1) {
+  const chars = spoken(text), seconds = chars / charsPerSecond(speed);
   const list = sentences(text), first = list[0] || "";
   const hookWords = /[？?！!]|\d|为什么|竟然|千万|别再|不是|而是|真相|秘密|其实|只要|一招|一条|没想到|后悔|99|90%|所有人|大多数/;
   const ctaWords = /关注|点赞|收藏|评论|转发|下期|你觉得|你会|留言|分享/;

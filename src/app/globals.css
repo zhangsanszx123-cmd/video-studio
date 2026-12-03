@@ -321,3 +321,6 @@ progress::-moz-progress-bar { background: var(--gradient); }
   .page-actions { flex-direction: column-reverse; align-items: stretch; }
   h1 { font-size: 25px; }
 }
+
+.speed-control{min-width:180px;margin:0}
+.speed-control input[type=range]{width:100%}

@@ -8,6 +8,7 @@ import RenderSettings from "@/components/render-settings";
 import VideoPreview from "@/components/video-preview";
 import { generateSpeech, message, useImageTasks } from "@/lib/client";
 import { previewProps } from "@/lib/preview";
+import { normalizeSpeed } from "@/lib/script-check";
 import type { SpeechAsset } from "@/lib/speech-assets";
 import { wordsFromCaptions } from "@/lib/timeline";
 import type { TimedWord } from "@/lib/subtitles";
@@ -36,9 +37,9 @@ export default function Export() {
   }, [speechId]);
   useEffect(() => { setLocked(voicing); return () => setLocked(false); }, [voicing, setLocked]);
   async function voice() {
-    if (!window.confirm(`生成配音会调用付费的配音服务（约 ${project.shots.map(s => s.narration).join("").length} 字），继续？`)) return;
+    if (!window.confirm(`生成配音会调用付费的配音服务（约 ${project.shots.map(s => s.narration).join("").length} 字，语速 ${normalizeSpeed(project.config.speechSpeed).toFixed(2)}x），继续？`)) return;
     setVoicing(true); setNotice("");
-    try { const id = await generateSpeech(project.shots.map(s => s.narration).join("").trim()); update({ speechId: id, speechStale: false }); setNotice("配音已生成，预览已切换为真实配音和卡点。"); }
+    try { const id = await generateSpeech(project.shots.map(s => s.narration).join("").trim(), project.config.speechSpeed); update({ speechId: id, speechStale: false }); setNotice("配音已生成，预览已切换为真实配音和卡点。"); }
     catch (e) { setNotice(message(e, "生成配音失败。")); }
     finally { setVoicing(false); }
   }
@@ -51,7 +52,7 @@ export default function Export() {
       <section className="preview-stage" aria-label="成片预览">
         <VideoPreview props={previewProps(project, states, { speech: live })} />
         <div className="preview-caption">
-          {live ? <span className="chip status-ok">真实配音 · 逐句卡点</span> : <span className="chip status-warn">{project.speechStale ? "旁白已改，预览按估算时长" : "还没有配音，预览按约 4.5 字/秒估算"}</span>}
+          {live ? <span className="chip status-ok">真实配音 · 逐句卡点</span> : <span className="chip status-warn">{project.speechStale ? "旁白或语速已改，预览按估算时长" : `还没有配音，预览按语速 ${normalizeSpeed(project.config.speechSpeed).toFixed(2)}x 估算`}</span>}
           <button className="button ghost" disabled={locked || voicing} onClick={voice}>{voicing ? "正在生成配音…" : live ? "重新生成配音" : "生成配音"}</button>
         </div>
       </section>

@@ -1,5 +1,6 @@
 import type { Shot } from "./contracts";
 import { buildFinalProps, estimateWords } from "./final-props";
+import { charsPerSecond } from "./script-check";
 import { slotOf } from "./sfx";
 import type { Project } from "./projects";
 import type { TimedWord } from "./subtitles";
@@ -11,7 +12,7 @@ type Speech = { id: string; words: TimedWord[]; seconds: number };
 export function previewProps(project: Project, states: Record<string, ImageState>, options: { shots?: Shot[]; speech?: Speech; hook?: boolean; endCard?: boolean } = {}) {
   const shots = options.shots || project.shots;
   const speech = options.speech;
-  const words = speech?.words.length ? speech.words : estimateWords(shots.map(s => s.narration).join(""));
+  const words = speech?.words.length ? speech.words : estimateWords(shots.map(s => s.narration).join(""), charsPerSecond(project.config.speechSpeed));
   const image = (shot: Shot) => { const s = states[project.tasks[shot.id]]; return s?.status === "completed" && s.url ? s.url : ""; };
   return buildFinalProps({
     ratio: project.config.ratio, shots, meta: project.meta, words, audioSeconds: speech?.seconds || 0, imageSrc: image,

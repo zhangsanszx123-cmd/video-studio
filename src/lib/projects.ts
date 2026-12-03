@@ -1,3 +1,4 @@
+import { normalizeSpeed } from "./script-check";
 import { sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
@@ -41,6 +42,7 @@ export function normalizeConfig(value:unknown):StudioConfig{
   const c={...defaultConfig,...(value&&typeof value==="object"?value:{})} as StudioConfig;
   if(!platforms.includes(c.platform as never))c.platform=defaultConfig.platform;
   if(!genres.includes(c.genre as never))c.genre=defaultConfig.genre;
+  c.speechSpeed=normalizeSpeed(c.speechSpeed);
   return c;
 }
 export function normalizeRender(value:unknown):RenderSettings{

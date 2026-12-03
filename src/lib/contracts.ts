@@ -24,6 +24,8 @@ export type StudioConfig = {
   ratio: "9:16" | "16:9"; pace: "紧凑" | "标准"; style: string;
   shotDensity?: "精简" | "标准" | "细致"; imageResolution?: "1k" | "2k" | "4k";
   platform?: Platform; genre?: Genre;
+  /** TTS speed multiplier; also scales every duration estimate made before real speech exists. */
+  speechSpeed?: number;
 };
 export type RenderSettings = {
   captionStyle: CaptionStyle; captionSize: number; captionPosition: number;

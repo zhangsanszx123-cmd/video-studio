@@ -2,19 +2,20 @@
 import { useRef, useState } from "react";
 import { motionOptions, shotTypes, transitionOptions, type Motion, type Shot, type ShotType, type TransitionKind } from "@/lib/contracts";
 import { imageDone, imageFailed, type ImageState } from "@/lib/client";
-import { CHARS_PER_SECOND } from "@/lib/script-check";
+import { charsPerSecond } from "@/lib/script-check";
 
 type Props = {
   shot: Shot; index: number; count: number; ratio: string; image?: ImageState; hasTask: boolean; stale: boolean; submitting: boolean; disabled: boolean;
   onChange: (patch: Partial<Shot>) => void; onMove: (delta: -1 | 1) => void; onMerge: () => void; onSplit: (at: number) => void; onDelete: () => void;
   onGenerate: () => void; onPreview: () => void; onZoom: (url: string) => void;
+  speed?: number;
 };
 
-export default function ShotCard({ shot, index, count, ratio, image, hasTask, stale, submitting, disabled, onChange, onMove, onMerge, onSplit, onDelete, onGenerate, onPreview, onZoom }: Props) {
+export default function ShotCard({ shot, index, count, ratio, image, hasTask, stale, submitting, disabled, onChange, onMove, onMerge, onSplit, onDelete, onGenerate, onPreview, onZoom, speed }: Props) {
   const narration = useRef<HTMLTextAreaElement>(null);
   const [keyword, setKeyword] = useState("");
   const [keywordError, setKeywordError] = useState("");
-  const seconds = shot.narration.replace(/[\s\p{P}\p{S}]/gu, "").length / CHARS_PER_SECOND;
+  const seconds = shot.narration.replace(/[\s\p{P}\p{S}]/gu, "").length / charsPerSecond(speed);
   const pending = submitting || (hasTask && !imageDone(image) && !imageFailed(image));
   function addKeyword() {
     const k = keyword.trim();

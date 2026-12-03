@@ -10,7 +10,7 @@ import type { Shot } from "@/lib/contracts";
 import type { StoryMeta } from "@/lib/contracts";
 import { plainText } from "@/lib/storyboard";
 import { previewProps } from "@/lib/preview";
-import { CHARS_PER_SECOND } from "@/lib/script-check";
+import { charsPerSecond, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
 
 export default function Storyboard() {
   const { project, update, save, locked, setLocked } = useProject(); const router = useRouter();
@@ -85,7 +85,10 @@ export default function Storyboard() {
   }
   const meta = project.meta, setMeta = (patch: Partial<StoryMeta>) => update({ meta: { ...meta, ...patch } });
   const drift = project.shots.length > 0 && plainText(project.shots.map(s => s.narration).join("")) !== plainText(project.text);
-  const seconds = project.shots.map(s => Math.max(1, plainText(s.narration).length / CHARS_PER_SECOND));
+  const speed = normalizeSpeed(project.config.speechSpeed);
+  // A new speed only takes effect with new speech, so existing speech is marked for regeneration.
+  const setSpeed = (value: number) => update(p => ({ config: { ...p.config, speechSpeed: normalizeSpeed(value) }, ...(p.speechId ? { speechStale: true } : {}) }));
+  const seconds = project.shots.map(s => Math.max(1, plainText(s.narration).length / charsPerSecond(speed)));
   const total = seconds.reduce((a, b) => a + b, 0);
   const missing = shotsNeedingImages(project, states);
 
@@ -93,6 +96,7 @@ export default function Storyboard() {
     <div className="page-head">
       <div><h1>分镜</h1><p>{project.shots.length ? `${project.shots.length} 个镜头，约 ${Math.round(total)} 秒。改旁白、景别、运镜和关键词，右侧一键出片。` : "把文案拆成有节奏的镜头：开头钩子、冲突、反转、金句、引导。"}</p></div>
       <div className="head-actions">
+        <label className="field speed-control"><span>配音语速 <output>{speed.toFixed(2)}x</output></span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={busy} onChange={e => setSpeed(Number(e.target.value))} aria-label="配音语速" /></label>
         {!!project.shots.length && <><button className="button ghost" onClick={exportShots}>导出分镜 JSON</button><button className="button secondary" disabled={busy || !missing.length} onClick={() => generate(missing)}>{missing.length ? `生成缺少的 ${missing.length} 张画面` : "画面已齐"}</button></>}
         <button className={`button ${project.shots.length ? "ghost" : "primary large"}`} disabled={busy || !project.text.trim()} onClick={split}>{splitting ? "正在拆分，约需 1–2 分钟…" : project.shots.length ? "重新拆分" : "拆分分镜"}</button>
       </div>
@@ -123,7 +127,7 @@ export default function Storyboard() {
         <div className="shot-list">{project.shots.map((s, i) => <ShotCard key={s.id} shot={s} index={i} count={project.shots.length} ratio={project.config.ratio}
           image={states[project.tasks[s.id]]} hasTask={!!project.tasks[s.id]} stale={!!project.staleImages?.includes(s.id)} submitting={submitting.includes(s.id)} disabled={busy}
           onChange={patch => change(s.id, patch)} onMove={d => move(i, d)} onMerge={() => merge(i)} onSplit={at => splitAt(i, at)} onDelete={() => remove(i)}
-          onGenerate={() => generate([s])} onPreview={() => setPreview(s)} onZoom={setZoom} />)}</div>
+          onGenerate={() => generate([s])} onPreview={() => setPreview(s)} onZoom={setZoom} speed={speed} />)}</div>
       </div>
       <aside className="board-side"><ProductionRunner states={states} /></aside>
     </div> : !splitting && <div className="empty-state"><h2>还没有分镜</h2><p>点“拆分分镜”，按{project.config.platform}的{project.config.genre}类爆款结构编排镜头。旁白逐字保留原文。</p></div>}
@@ -131,7 +135,7 @@ export default function Storyboard() {
     {preview && <div className="modal-backdrop" role="presentation" onClick={e => { if (e.target === e.currentTarget) setPreview(null); }}><div className="modal preview-modal" role="dialog" aria-modal="true" aria-label="单镜预览">
       <header className="modal-head"><h2>分镜 {project.shots.findIndex(s => s.id === preview.id) + 1} 预览</h2><button className="button ghost" onClick={() => setPreview(null)}>关闭</button></header>
       <VideoPreview autoPlay props={previewProps(project, states, { shots: [project.shots.find(s => s.id === preview.id) || preview], hook: false, endCard: false })} />
-      <p className="field-note">按约 4.5 字/秒估算时长，不带配音。整片预览请到下一步。</p>
+      <p className="field-note">按约 {charsPerSecond(speed).toFixed(1)} 字/秒（语速 {speed.toFixed(2)}x）估算时长，不带配音。整片预览请到下一步。</p>
     </div></div>}
     {zoom && <div className="modal-backdrop" role="presentation" onClick={() => setZoom("")}><div className="lightbox" role="dialog" aria-modal="true" aria-label="画面大图">
       {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}

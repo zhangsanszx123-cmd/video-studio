@@ -74,8 +74,8 @@ export async function streamStoryboard<T>(body: unknown, onProgress: (p: Storybo
   throw new Error("分镜生成中断，请重试。");
 }
 
-export async function generateSpeech(text: string) {
-  const response = await fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(180_000) });
+export async function generateSpeech(text: string, speed = 1) {
+  const response = await fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, speed }), signal: AbortSignal.timeout(180_000) });
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "生成配音失败。");
   const id = response.headers.get("X-Speech-Id");
   await response.arrayBuffer();

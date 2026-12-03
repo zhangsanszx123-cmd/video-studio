@@ -103,7 +103,7 @@ export default function ProductionRunner({ states, showResult = false }: { state
       if (stop.current) return;
       if (!latest.current.speechId || latest.current.speechStale) {
         setStage("正在生成配音和逐字时间戳");
-        const speechId = await generateSpeech(latest.current.shots.map(s => s.narration).join("").trim());
+        const speechId = await generateSpeech(latest.current.shots.map(s => s.narration).join("").trim(), latest.current.config.speechSpeed);
         update({ speechId, speechStale: false });
       }
       if (stop.current) return;
@@ -119,7 +119,7 @@ export default function ProductionRunner({ states, showResult = false }: { state
 
   const steps = [
     { label: "分镜画面", done: imagesReady === shots.length && shots.length > 0, detail: `${imagesReady}/${shots.length}` },
-    { label: "配音与卡点", done: speechReady, detail: speechReady ? "已生成" : project.speechStale ? "旁白已改" : "未生成" },
+    { label: "配音与卡点", done: speechReady, detail: speechReady ? "已生成" : project.speechStale ? "需重新生成" : "未生成" },
     { label: "渲染成片", done: job?.status === "completed", detail: rendering ? `${job!.progress}%` : job?.status === "completed" ? `${job.seconds?.toFixed(1)} 秒` : job?.status === "failed" ? "失败" : "未开始" },
   ];
   const busy = running || rendering;

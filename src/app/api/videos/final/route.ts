@@ -13,6 +13,7 @@ import { sfxNames, sfxWav, slotOf, type SfxName } from "@/lib/sfx";
 import { findSfxCustom } from "@/lib/sfx-custom";
 import { speechPath, type SpeechAsset } from "@/lib/speech-assets";
 import { withLock } from "@/lib/lock";
+import { normalizeSpeed } from "@/lib/script-check";
 import { toSrt } from "@/lib/subtitles";
 import { wordsFromCaptions } from "@/lib/timeline";
 import { activeJobs, jobPath, renderDirectory, writeJob, type VideoJob } from "@/lib/video-jobs";
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
     const speech: SpeechAsset = JSON.parse(await readFile(speechPath(project.speechId, "json"), "utf8"));
     const narration = shots.map(s => s.narration).join("").trim();
     if (speech.text !== narration) throw new Error("旁白已修改，请重新生成配音后再渲染。");
+    if (normalizeSpeed(speech.speed) !== normalizeSpeed(config.speechSpeed)) throw new Error("语速已修改，请重新生成配音后再渲染。");
     const signature = JSON.stringify({ shots, tasks: project.tasks, meta, render, ratio: config.ratio, speech: project.speechId });
     const id = randomUUID(), directory = renderDirectory(id);
     const job: VideoJob = { id, kind: "final", projectId: project.id, signature, imageTaskId: "", shotId: 0, ratio: config.ratio, seconds: 0, motion: "final", hasAudio: true, hasSubtitles: true, status: "queued", progress: 0, stage: "等待渲染成片", createdAt: Date.now(), updatedAt: Date.now() };

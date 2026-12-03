@@ -45,3 +45,8 @@ test("normalizeRender keeps only valid custom sfx slots and defaults new switche
   assert.equal(normalizeRender({ sfxCustom: { hit: "bad" } }).sfxCustom, undefined);
   assert.equal(normalizeRender({}).sfxCustom, undefined);
 });
+
+test("normalizeConfig fills and clamps speech speed", () => {
+  assert.equal(normalizeProject({ config: {} } as Project).config.speechSpeed, 1);
+  assert.equal(normalizeProject({ config: { speechSpeed: 9 } } as unknown as Project).config.speechSpeed, 1.5);
+});

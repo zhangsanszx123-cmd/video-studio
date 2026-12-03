@@ -15,7 +15,7 @@ export default function Setup(){
   const {project,update,save,locked}=useProject();const router=useRouter();const [error,setError]=useState("");const [moving,setMoving]=useState(false);
   const config=project.config;
   const setConfig=(patch:Partial<StudioConfig>)=>update({config:{...config,...patch}});
-  const report=checkScript(project.text,config.platform);
+  const report=checkScript(project.text,config.platform,config.speechSpeed);
   async function next(){if(!project.text.trim()){setError("请先输入文案。");return;}setMoving(true);try{update({step:2});await save();router.push(`/projects/${project.id}/storyboard`);}catch{setError("项目尚未保存成功，请重试。");}finally{setMoving(false);}}
   return <div className="page">
     <div className="page-head"><div><h1>文案与方向</h1><p>先把要说的话写清楚，再决定它在哪个平台、用什么画风讲。</p></div></div>
