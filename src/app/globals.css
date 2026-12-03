@@ -336,3 +336,5 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .cover-shots img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover-shots span { position: absolute; left: 4px; bottom: 2px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
 .publish-title-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.style-thumb-text { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: var(--muted); background: linear-gradient(160deg, var(--surface-3), var(--surface-2)); }
+.style-thumb-text.small { font-size: 12px; }

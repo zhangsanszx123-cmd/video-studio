@@ -1,7 +1,7 @@
 import { providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
 import { genres, platforms, type Genre, type Platform } from "@/lib/contracts";
 import { densityChars, parseModelJson, repairNarration, storyboardMessages, validateStoryboard, type Density } from "@/lib/storyboard";
-import { styleDescription } from "@/lib/visual-styles";
+import { styleBrief } from "@/lib/visual-styles";
 export const runtime = "nodejs";
 
 type Message = { role: string; content: string };
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
         const density: Density = typeof body.shotDensity === "string" && body.shotDensity in densityChars ? body.shotDensity as Density : "精简";
         const platform: Platform = platforms.includes(body.platform as Platform) ? body.platform as Platform : "抖音";
         const genre: Genre = genres.includes(body.genre as Genre) ? body.genre as Genre : "知识";
-        const { messages, targetShots } = storyboardMessages({ text, style: styleDescription(body.style), ratio: body.ratio === "16:9" ? "16:9" : "9:16", pace: body.pace === "标准" ? "标准" : "紧凑", density, platform, genre });
+        const { messages, targetShots } = storyboardMessages({ text, style: styleBrief(body.style), ratio: body.ratio === "16:9" ? "16:9" : "9:16", pace: body.pace === "标准" ? "标准" : "紧凑", density, platform, genre });
         send({ type: "progress", stage: "导演正在构思镜头", shots: 0, targetShots });
         const history: Message[] = [...messages];
         let problems: string[] = [];

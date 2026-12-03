@@ -105,3 +105,21 @@ test("repairNarration absorbs duplicated text and reports the touched shot", () 
   assert.equal(plainText(out.shots.map(s => s.narration).join("")), plainText(src));
   assert.ok(out.repairedShots.length >= 1);
 });
+
+test("style brief keeps photographic lighting away from ink, line and pixel styles", async () => {
+  const { styleBrief, allVisualStyles } = await import("./visual-styles");
+  for (const name of ["水墨风", "简笔线条画", "扁平线条", "像素风", "老照片", "治愈日漫"]) {
+    const brief = styleBrief(name);
+    assert.doesNotMatch(brief.lighting, /电影级/, name);
+    assert.ok(brief.avoid, `${name} has exclusions`);
+  }
+  assert.match(styleBrief("写实电影").avoid, /插画感/);
+  assert.match(styleBrief("三渲二现代").avoid, /真人照片质感/);
+  assert.match(styleBrief("游戏CG").lighting, /三维光照/);
+  assert.ok(allVisualStyles.every(s => styleBrief(s.name).lighting), "every style gets lighting guidance");
+  assert.equal(styleBrief("自定义的奇怪画风").description, "自定义的奇怪画风");
+  const { messages } = storyboardMessages({ text: source, style: styleBrief("水墨风"), ratio: "9:16", pace: "紧凑", density: "精简", platform: "抖音", genre: "知识" });
+  assert.match(messages[1].content, /避免：.*鲜艳饱和色/);
+  assert.match(messages[1].content, /以画风为准/);
+  assert.doesNotMatch(messages[0].content, /高饱和/);
+});

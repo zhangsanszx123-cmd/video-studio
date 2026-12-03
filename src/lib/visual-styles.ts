@@ -49,16 +49,50 @@ const presets: [string,string,string][] = [
   ["黏土风","3D","手工黏土定格动画，圆润角色，可见指痕，微缩环境，温暖布光"],
 ];
 export const visualStyles: VisualStyle[] = presets.map(([name,category,description],thumbnail)=>({name,category,description,thumbnail}));
+/** thumbnail -1: no reference image exists, the picker shows a text placeholder instead of a misleading crop. */
 export const legacyStyles: VisualStyle[] = [
-  {name:"超现实主义叙事插画",category:"原有画风",description:"超现实主义叙事插画，真实物件构成不寻常的象征场景，连贯视觉隐喻",thumbnail:34},
-  {name:"复古纸张拼贴",category:"原有画风",description:"编辑式复古纸张拼贴，剪纸边缘，网点印刷，旧纸纹理与层次构图",thumbnail:35},
-  {name:"黑白版画与红色点缀",category:"原有画风",description:"黑白木刻版画，粗粝刻线，强烈黑白对比，仅少量红色点缀",thumbnail:37},
+  {name:"超现实主义叙事插画",category:"原有画风",description:"超现实主义叙事插画，真实物件构成不寻常的象征场景，连贯视觉隐喻",thumbnail:-1},
+  {name:"复古纸张拼贴",category:"原有画风",description:"编辑式复古纸张拼贴，剪纸边缘，网点印刷，旧纸纹理与层次构图",thumbnail:-1},
+  {name:"黑白版画与红色点缀",category:"原有画风",description:"黑白木刻版画，粗粝刻线，强烈黑白对比，仅少量红色点缀",thumbnail:-1},
 ];
 export const allVisualStyles=[...visualStyles,...legacyStyles];
 export function normalizeVisualStyle(name: unknown): string {
   return typeof name!=="string"||!name.trim()||name==="暗色电影感概念插画"?"写实电影":name;
 }
-export function styleDescription(name: unknown) {
-  const normalized=normalizeVisualStyle(name);
-  return allVisualStyles.find(style=>style.name===normalized)?.description || normalized.slice(0,500);
+
+/**
+ * How a style is lit and what it must avoid. Generic "cinematic lighting / high saturation" wording only
+ * suits photographic styles; for ink, line, flat or pixel styles it fights the style and makes output drift.
+ */
+type StyleRule = { lighting: string; avoid: string };
+const kindRules: Record<"photo" | "cinema" | "render" | "art", StyleRule> = {
+  photo: { lighting: "真实摄影布光，主体清晰锐利，层次分明", avoid: "插画感、动漫感、塑料皮肤、过度磨皮、畸形手指" },
+  cinema: { lighting: "电影级光影，主体清晰锐利，层次分明", avoid: "插画感、廉价特效感、塑料皮肤、畸形手指" },
+  render: { lighting: "立体柔和的三维光照，材质清晰，主体突出", avoid: "平面插画、真人照片质感、低模粗糙、材质糊成一片" },
+  art: { lighting: "构图清晰，主体突出，光影和色彩完全遵循该画风", avoid: "真人照片质感、三维渲染感、写实皮肤纹理" },
+};
+const kindOf = (style: VisualStyle) => style.category === "写实" ? "photo" : style.category === "科幻" ? "cinema" : style.category === "3D" ? "render" : "art";
+const overrides: Record<string, Partial<StyleRule>> = {
+  邵氏武侠: { lighting: kindRules.cinema.lighting, avoid: kindRules.cinema.avoid },
+  写实电影: { lighting: "明亮自然的电影光，主体清晰，层次分明" },
+  暗黑写实: { lighting: "低调高反差侧光，主体清晰，暗部保留细节" },
+  老照片: { lighting: "纪实自然光，保持黑白或棕褐色调", avoid: "鲜艳色彩、现代元素、数码锐化感、插画感" },
+  胶片相机: { avoid: "数码过度锐化、高饱和滤镜、插画感、塑料皮肤" },
+  水墨风: { lighting: "以墨色浓淡表现明暗，大面积留白", avoid: "鲜艳饱和色、厚重阴影、三维质感、照片质感" },
+  工笔画: { lighting: "平光设色，以线条和色层表现层次", avoid: "强烈投影、三维质感、照片质感" },
+  简笔线条画: { lighting: "干净白底，只用线条表现形体", avoid: "复杂背景、渐变阴影、大面积上色、照片质感" },
+  扁平线条: { lighting: "平涂纯色块，无写实光影", avoid: "写实光影、渐变、复杂纹理、照片质感" },
+  像素风: { lighting: "受限色板内的像素明暗", avoid: "平滑渐变、模糊抗锯齿、写实细节、照片质感" },
+  怀旧游戏: { lighting: "受限色板内的像素明暗", avoid: "平滑渐变、模糊抗锯齿、写实细节、照片质感" },
+  治愈日漫: { lighting: "柔软自然光，低饱和清新色调", avoid: "高饱和、强对比、阴森氛围、照片质感" },
+  恐怖动漫: { avoid: "血腥、断肢、过度恐怖的特写、照片质感" },
+  黑白版画与红色点缀: { lighting: "纯黑白刻线表现明暗，只有少量红色", avoid: "其他颜色、渐变、照片质感" },
+};
+
+/** Style text sent to the storyboard and image models: look, lighting and what to avoid. */
+export function styleBrief(name: unknown) {
+  const normalized = normalizeVisualStyle(name);
+  const style = allVisualStyles.find(s => s.name === normalized);
+  if (!style) return { description: normalized.slice(0, 500), lighting: kindRules.art.lighting, avoid: "" };
+  return { description: style.description, ...kindRules[kindOf(style)], ...overrides[style.name] };
 }

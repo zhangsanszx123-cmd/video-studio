@@ -1,6 +1,6 @@
 import { errorResponse, providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
 import { shotTypes } from "@/lib/contracts";
-import { styleDescription } from "@/lib/visual-styles";
+import { styleBrief } from "@/lib/visual-styles";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
@@ -10,12 +10,14 @@ export async function POST(request: Request) {
     const bible = typeof body.visualBible === "string" ? body.visualBible.trim().slice(0, 1500) : "";
     const shotType = shotTypes.includes(body.shotType) ? body.shotType : "";
     const composition = body.ratio === "9:16" ? "竖屏9:16构图，主体位于画面中上部，底部三分之一保持简洁以便放置字幕" : "横屏16:9构图，主体在三分法位置，底部留出字幕空间";
+    const style = styleBrief(body.style);
     const prompt = [
-      `统一画风：${styleDescription(body.style)}。以此为全片唯一美术风格，场景描述中若有冲突的风格词，以此处为准。`,
+      `统一画风：${style.description}。以此为全片唯一美术风格，场景描述中若有冲突的风格词，以此处为准。`,
       bible && `全片视觉设定（人物外貌、服装、场景和色调必须与此一致）：${bible}`,
       shotType && `景别：${shotType}。`,
       `场景：${scene}`,
-      `${composition}。电影级光影，主体清晰锐利，层次分明，强视觉冲击。画面中不要字幕、标题、文字、水印或标志。`,
+      `${composition}。${style.lighting}，画面有记忆点。画面中不要字幕、标题、文字、水印或标志。`,
+      style.avoid && `避免：${style.avoid}。`,
     ].filter(Boolean).join("\n");
     const resolution = body.resolution ?? "1k";
     if (!["1k", "2k", "4k"].includes(resolution)) throw new Error("图片分辨率请选择1K、2K或4K。");

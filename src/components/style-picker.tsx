@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { allVisualStyles, type VisualStyle } from "@/lib/visual-styles";
 
 function Thumbnail({ style, small=false }: {style:VisualStyle;small?:boolean}) {
+  if(style.thumbnail<0)return <span className={`style-thumb style-thumb-text ${small?"small":""}`} aria-hidden>{style.name.slice(0,2)}</span>;
   const scale=small?42/68:1;
   const x=6+76*(style.thumbnail%10), y=1+124*Math.floor(style.thumbnail/10);
   return <span className={`style-thumb ${small?"small":""}`} aria-hidden style={{backgroundImage:'url("/style-reference.png")',backgroundSize:`${815*scale}px ${643*scale}px`,backgroundPosition:`-${x*scale}px -${y*scale}px`}}/>;

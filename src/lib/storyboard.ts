@@ -19,13 +19,14 @@ const genreArc: Record<Genre, string> = {
   观点: "争议性钩子 → 亮明立场 → 论据一 → 论据二（反差对比）→ 金句收束 → 引导站队评论",
 };
 const platformTone: Record<Platform, string> = {
-  抖音: "前3秒必须抓住注意力，节奏快，强视觉冲击，高饱和",
+  抖音: "前3秒必须抓住注意力，节奏快，画面有冲击力，色彩鲜明但服从所选画风的色调",
   视频号: "真实可信，温和有温度，适合中年用户，画面干净",
-  小红书: "精致审美，生活方式感，柔和高级色调",
+  小红书: "精致审美，生活方式感，色调高级（服从所选画风）",
   B站: "信息密度高，可以有梗和反差，画面有设计感",
 };
 
-export function storyboardMessages(input: { text: string; style: string; ratio: string; pace: string; density: Density; platform: Platform; genre: Genre }) {
+export type StyleInput = { description: string; lighting: string; avoid: string };
+export function storyboardMessages(input: { text: string; style: string | StyleInput; ratio: string; pace: string; density: Density; platform: Platform; genre: Genre }) {
   const targetShots = targetShotCount(input.text, input.density);
   const system = `你是千万播放级短视频导演兼分镜师。把用户文案编排为约${targetShots}个分镜（不超过${targetShots + 2}个），目标是爆款完播率。
 平台：${input.platform}（${platformTone[input.platform]}）。内容类型：${input.genre}，叙事弧：${genreArc[input.genre]}。
@@ -46,10 +47,16 @@ export function storyboardMessages(input: { text: string; style: string; ratio: 
     targetShots,
     messages: [
       { role: "system", content: system },
-      { role: "system", content: `统一画风：${input.style}。每条imagePrompt都必须明确使用这一画风，统一人物、材质、光影和色彩，不得混用其他画风。` },
+      { role: "system", content: styleMessage(input.style) },
       { role: "user", content: JSON.stringify({ text: input.text, ratio: input.ratio, pace: input.pace, targetShots }) },
     ],
   };
+}
+
+/** Platform tone never overrides the chosen style: lighting and colour follow the style, with its own exclusions. */
+function styleMessage(style: string | StyleInput) {
+  const s = typeof style === "string" ? { description: style, lighting: "", avoid: "" } : style;
+  return [`统一画风：${s.description}。每条imagePrompt都必须明确使用这一画风，统一人物、材质、光影和色彩，不得混用其他画风；平台调性与画风冲突时以画风为准。`, s.lighting && `光影要求：${s.lighting}。`, s.avoid && `每条imagePrompt都要避免：${s.avoid}。`].filter(Boolean).join("");
 }
 
 export type StoryboardResult = { meta: StoryMeta; shots: Shot[] };
