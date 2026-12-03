@@ -338,3 +338,4 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .publish-title-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .style-thumb-text { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: var(--muted); background: linear-gradient(160deg, var(--surface-3), var(--surface-2)); }
 .style-thumb-text.small { font-size: 12px; }
+.save-state.is-failed { color: var(--err); }
