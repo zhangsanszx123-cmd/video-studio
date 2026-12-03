@@ -1,4 +1,5 @@
 import type { CaptionStyle, Motion, RenderSettings, Shot, ShotType, StoryMeta, TransitionKind } from "./contracts";
+import type { SfxName } from "./sfx";
 import type { TimedWord } from "./subtitles";
 import { alignShots, kineticCaptions, type KineticCaption } from "./timeline";
 
@@ -13,7 +14,22 @@ export type FinalVideoProps = {
   narrationSrc?: string; bgmSrc?: string; bgmVolume: number; speech: [number, number][];
   hook: string; title: string; coverText: string; endCardFrames: number;
   captionStyle: CaptionStyle; captionSize: number; captionPosition: number; showProgress: boolean;
+  sfx: SfxCue[]; sfxVolume: number;
 };
+export type SfxCue = { name: SfxName; src: string; frame: number };
+
+/** Sound accents on the edit: whoosh into moving transitions, a boom on hard hits, a pop on the end card. */
+export function sfxCues(shots: FinalShot[], options: { hook: boolean; endCardFrom?: number; src: (name: SfxName) => string }): SfxCue[] {
+  const cues: Omit<SfxCue, "src">[] = [];
+  if (options.hook) cues.push({ name: "hit", frame: 0 });
+  shots.forEach((s, i) => {
+    if (i === 0) return;
+    if (s.transition === "whip" || s.transition === "zoom") cues.push({ name: "whoosh", frame: s.from - 8 });
+    else if (s.transition === "flash" || s.transition === "glitch" || s.motion === "impact") cues.push({ name: "hit", frame: s.from });
+  });
+  if (options.endCardFrom !== undefined) cues.push({ name: "pop", frame: options.endCardFrom + 4 });
+  return cues.filter(c => c.frame >= 0).map(c => ({ ...c, src: options.src(c.name) }));
+}
 
 /** Synthetic timestamps at a typical Mandarin narration pace, so previews work before TTS exists. */
 export function estimateWords(text: string, charsPerSecond = 4.5): TimedWord[] {
@@ -31,7 +47,7 @@ export function estimateWords(text: string, charsPerSecond = 4.5): TimedWord[] {
 
 export function buildFinalProps(input: {
   ratio: "9:16" | "16:9"; shots: Shot[]; meta: StoryMeta; render: RenderSettings; words: TimedWord[]; audioSeconds: number;
-  imageSrc: (shot: Shot) => string; narrationSrc?: string; bgmSrc?: string;
+  imageSrc: (shot: Shot) => string; narrationSrc?: string; bgmSrc?: string; sfxSrc?: (name: SfxName) => string;
 }): FinalVideoProps {
   const { ratio, shots, meta, render, words } = input;
   const spoken = Math.max(input.audioSeconds, words.at(-1)?.endTime ?? 0, 0.5);
@@ -46,11 +62,14 @@ export function buildFinalProps(input: {
   });
   const keywords = shots.flatMap(s => s.keywords);
   const captions = kineticCaptions(words, keywords, ratio === "9:16" ? 12 : 18);
+  const hook = render.showHook ? meta.hook.trim() : "";
+  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { hook: !!hook, endCardFrom: endCardFrames ? speechFrames : undefined, src: input.sfxSrc }) : [];
   return {
+    sfx, sfxVolume: render.sfxVolume,
     ratio, durationInFrames: speechFrames + endCardFrames, shots: finalShots, captions,
     narrationSrc: input.narrationSrc, bgmSrc: render.bgmId ? input.bgmSrc : undefined, bgmVolume: render.bgmVolume,
     speech: captions.map(c => [c.start, c.end]),
-    hook: render.showHook ? meta.hook.trim() : "", title: meta.title.trim(), coverText: (meta.coverText || meta.hook || meta.title).trim(),
+    hook, title: meta.title.trim(), coverText: (meta.coverText || meta.hook || meta.title).trim(),
     endCardFrames, captionStyle: render.captionStyle, captionSize: render.captionSize, captionPosition: render.captionPosition, showProgress: render.showProgress,
   };
 }

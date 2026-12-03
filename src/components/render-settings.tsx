@@ -45,6 +45,10 @@ export default function RenderSettings({ value, disabled, onChange }: { value: S
       {value.bgmId && <label className="field"><span>音乐音量 <output>{Math.round(value.bgmVolume * 100)}%</output></span><input type="range" min={0} max={100} value={Math.round(value.bgmVolume * 100)} disabled={disabled} onChange={e => onChange({ bgmVolume: Number(e.target.value) / 100 })} /></label>}
       {error && <p className="field-error" role="alert">{error}</p>}
     </fieldset>
+    <fieldset className="field toggles"><legend>音效</legend>
+      <label className="toggle"><input type="checkbox" checked={value.sfx} disabled={disabled} onChange={e => onChange({ sfx: e.target.checked })} /><span>转场呼啸声、重音和片尾提示音（程序合成，无版权问题）</span></label>
+      {value.sfx && <label className="field"><span>音效音量 <output>{Math.round(value.sfxVolume * 100)}%</output></span><input type="range" min={0} max={100} value={Math.round(value.sfxVolume * 100)} disabled={disabled} onChange={e => onChange({ sfxVolume: Number(e.target.value) / 100 })} /></label>}
+    </fieldset>
     <fieldset className="field toggles"><legend>包装</legend>
       <label className="toggle"><input type="checkbox" checked={value.showHook} disabled={disabled} onChange={e => onChange({ showHook: e.target.checked })} /><span>开头钩子大字，之后收为顶部标题条</span></label>
       <label className="toggle"><input type="checkbox" checked={value.showProgress} disabled={disabled} onChange={e => onChange({ showProgress: e.target.checked })} /><span>顶部进度条</span></label>

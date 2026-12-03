@@ -5,7 +5,7 @@ import { useProject } from "@/components/project-provider";
 import ShotCard from "@/components/shot-card";
 import ProductionRunner, { imagePayload, shotsNeedingImages } from "@/components/production-runner";
 import VideoPreview from "@/components/video-preview";
-import { api, imageDone, message, useImageTasks } from "@/lib/client";
+import { api, imageDone, message, streamStoryboard, useImageTasks, type StoryboardProgress } from "@/lib/client";
 import type { Shot } from "@/lib/contracts";
 import type { StoryMeta } from "@/lib/contracts";
 import { plainText } from "@/lib/storyboard";
@@ -15,7 +15,7 @@ import { CHARS_PER_SECOND } from "@/lib/script-check";
 export default function Storyboard() {
   const { project, update, save, locked, setLocked } = useProject(); const router = useRouter();
   const [splitting, setSplitting] = useState(false), [submitting, setSubmitting] = useState<number[]>([]), [notice, setNotice] = useState("");
-  const [preview, setPreview] = useState<Shot | null>(null), [zoom, setZoom] = useState("");
+  const [preview, setPreview] = useState<Shot | null>(null), [zoom, setZoom] = useState(""), [progress, setProgress] = useState<StoryboardProgress | null>(null);
   const { states } = useImageTasks(Object.values(project.tasks));
   const busy = locked || splitting;
   useEffect(() => { setLocked(splitting); return () => setLocked(false); }, [splitting, setLocked]);
@@ -26,13 +26,13 @@ export default function Storyboard() {
   async function split() {
     if (busy) return;
     if (project.shots.length && !window.confirm("重新拆分会替换当前全部分镜和画面，确定继续？")) return;
-    setSplitting(true); setNotice("");
+    setSplitting(true); setNotice(""); setProgress(null);
     try {
-      const data = await api<{ shots: Shot[]; meta: StoryMeta }>("/api/storyboard", { json: { text: project.text, ...project.config }, timeout: 330_000 });
+      const data = await streamStoryboard<{ shots: Shot[]; meta: StoryMeta }>({ text: project.text, ...project.config }, setProgress);
       update({ shots: data.shots, meta: data.meta, tasks: {}, staleImages: [], speechStale: true, coverUrl: "", finalVideoId: "", step: 2 });
       setNotice(`已拆成 ${data.shots.length} 个镜头，可逐镜修改，或直接点右侧“一键生成成片”。`);
     } catch (e) { setNotice(message(e, "拆分分镜失败。")); }
-    finally { setSplitting(false); }
+    finally { setSplitting(false); setProgress(null); }
   }
   async function generate(targets: Shot[]) {
     if (!targets.length) { setNotice("每个镜头都已有画面。要重做某一镜，点它的“重新生成画面”。"); return; }
@@ -100,6 +100,10 @@ export default function Storyboard() {
     </div>
     {notice && <div className="banner" role="status">{notice}</div>}
     {drift && <div className="banner is-warn" role="status">分镜旁白和第一步的原文不一致。成片按分镜旁白配音；如果是误改，可以重新拆分。</div>}
+    {splitting && <div className="split-progress surface" role="status">
+      <div><strong>{progress?.stage || "正在连接模型"}</strong><span className="muted">{progress?.shots ? `已写出 ${progress.shots} / 约 ${progress.targetShots} 个镜头` : progress?.targetShots ? `目标约 ${progress.targetShots} 个镜头` : ""}{progress?.chars ? ` · ${progress.chars} 字` : ""}</span></div>
+      <progress max={Math.max(1, progress?.targetShots || 1)} value={progress?.shots ? Math.min(progress.shots, progress.targetShots) : undefined} aria-label="分镜生成进度" />
+    </div>}
     {splitting && !project.shots.length && <div className="shot-list" aria-busy>{[0, 1, 2].map(i => <div key={i} className="shot-card skeleton" />)}</div>}
     {project.shots.length ? <div className="board-layout">
       <div className="board-main">

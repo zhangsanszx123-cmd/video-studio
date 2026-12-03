@@ -128,6 +128,12 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .home-flow strong { display: block; font-size: 15px; }
 .home-flow span { font-size: 13px; color: var(--muted); }
 .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+.project-card-wrap { position: relative; display: flex; }
+.project-card-wrap > .project-card { flex: 1; }
+.card-delete { position: absolute; top: 8px; right: 8px; padding: 3px 10px; border-radius: 999px; border: 1px solid transparent; background: rgba(10, 10, 14, .78); color: #e4e6ee; font-size: 12px; font-weight: 600; backdrop-filter: blur(6px); opacity: 0; transition: opacity var(--fast), background var(--fast), color var(--fast); }
+.project-card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
+.card-delete:hover { background: var(--err); color: #fff; }
+@media (hover: none) { .card-delete { opacity: 1; } }
 .project-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; transition: border-color var(--fast), transform var(--slow) var(--ease); }
 .project-card:hover { border-color: var(--line-strong); transform: translateY(-2px); }
 .project-cover { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); overflow: hidden; }
@@ -140,6 +146,16 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .project-progress span { display: block; height: 100%; background: var(--gradient); }
 .project-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
 .project-foot .is-done { color: var(--ok); font-weight: 700; }
+
+.legacy-note { margin-top: 28px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.trash { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 16px; }
+.trash summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; width: fit-content; }
+.trash summary .muted { font-weight: 400; font-size: 12.5px; margin-left: 8px; }
+.trash ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+.trash li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 8px 8px 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); }
+.trash li div { display: flex; flex-direction: column; min-width: 0; }
+.trash li strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash li .muted { font-size: 12px; }
 
 /* ===== Setup ===== */
 .setup-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); gap: 20px; align-items: start; }
@@ -235,6 +251,10 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .prompt-box summary:hover { color: var(--text); }
 .prompt-box textarea { margin-top: 8px; font-size: 13px; }
 .shot-actions { display: flex; gap: 8px; }
+
+.split-progress { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.split-progress > div { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.split-progress .muted { font-size: 13px; }
 
 /* ===== Runner ===== */
 .runner { display: flex; flex-direction: column; gap: 14px; }

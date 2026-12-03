@@ -9,6 +9,7 @@ import { buildFinalProps } from "@/lib/final-props";
 import { probeDuration } from "@/lib/media";
 import { getProject } from "@/lib/project-store";
 import { errorResponse } from "@/lib/providers";
+import { sfxNames, sfxWav } from "@/lib/sfx";
 import { speechPath, type SpeechAsset } from "@/lib/speech-assets";
 import { toSrt } from "@/lib/subtitles";
 import { wordsFromCaptions } from "@/lib/timeline";
@@ -49,9 +50,10 @@ export async function POST(request: Request) {
       await copyFile(bgm.file, path.join(directory, `bgm.${bgm.extension}`));
       bgmSrc = `static:bgm.${bgm.extension}`;
     }
+    if (render.sfx) await Promise.all(sfxNames.map(name => writeFile(path.join(directory, `sfx-${name}.wav`), sfxWav(name))));
     const audioSeconds = await probeDuration(path.join(directory, "narration.mp3"));
     const words = speech.words?.length ? speech.words : wordsFromCaptions(speech.captions);
-    const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc });
+    const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:sfx-${name}.wav` });
     const cover = { src: `static:${images[shots[0].id]}`, coverText: video.coverText, title: meta.title, ratio: config.ratio };
     await writeFile(jobPath(id, "props.json"), JSON.stringify({ video, cover }));
     await writeFile(jobPath(id, "srt"), toSrt(speech.captions));

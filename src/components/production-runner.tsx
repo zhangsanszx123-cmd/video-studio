@@ -72,11 +72,21 @@ export default function ProductionRunner({ states, showResult = false }: { state
         update({ tasks, staleImages: stale });
       }
       if (stop.current) return;
+      const retried = new Set<number>();
       for (;;) {
         const ids = latest.current.shots.map(s => tasks[s.id]);
+        // Query errors are transient (network); only a provider "failed" status counts as a failure.
         const statuses = await Promise.all(ids.map(id => api<ImageState>(`/api/images/${encodeURIComponent(id)}`, { timeout: 60_000 }).catch(() => ({ status: "query_error", progress: 0 }) as ImageState)));
         const failed = latest.current.shots.filter((_, i) => statuses[i].status === "failed");
-        if (failed.length) throw new Error(`分镜 ${failed.map(s => shots.indexOf(s) + 1).join("、")} 生图失败，请修改提示词后重新生成。`);
+        const exhausted = failed.filter(s => retried.has(s.id));
+        if (exhausted.length) throw new Error(`分镜 ${exhausted.map(s => latest.current.shots.indexOf(s) + 1).join("、")} 重试后仍生图失败，请修改提示词后再点一键成片，已完成的画面不会重做。`);
+        for (const s of failed) {
+          setStage(`分镜 ${latest.current.shots.indexOf(s) + 1} 生图失败，正在自动重试一次`);
+          const { id } = await api<{ id: string }>("/api/images", { json: imagePayload(latest.current, s), timeout: 180_000 });
+          tasks = { ...tasks, [s.id]: id }; retried.add(s.id);
+          update({ tasks });
+        }
+        if (failed.length) continue;
         const done = statuses.filter(imageDone).length;
         setStage(`等待画面生成 ${done}/${ids.length}`);
         if (done === ids.length || stop.current) break;
@@ -123,6 +133,7 @@ export default function ProductionRunner({ states, showResult = false }: { state
       <h2 id="confirm-title">开始生成？</h2>
       <p>这次会调用付费服务：</p>
       <ul className="bullet-list">{confirm.images > 0 && <li>生成 {confirm.images} 张分镜画面</li>}{confirm.speech && <li>生成 1 段配音（约 {shots.map(s => s.narration).join("").length} 字）</li>}<li>本地渲染成片，免费</li></ul>
+      <p className="field-note">生图失败的镜头会自动重试一次（重试同样计费）。中途停止或失败后再点一键成片，会从缺的地方继续。</p>
       <div className="modal-actions"><button className="button ghost" onClick={() => confirm.resolve(false)}>取消</button><button className="button primary" autoFocus onClick={() => confirm.resolve(true)}>确认生成</button></div>
     </div></div>}
   </section>;

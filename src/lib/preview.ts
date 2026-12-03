@@ -17,5 +17,6 @@ export function previewProps(project: Project, states: Record<string, ImageState
     render: { ...project.render, showHook: options.hook ?? project.render.showHook, showEndCard: options.endCard ?? project.render.showEndCard },
     narrationSrc: speech ? `/api/speech/${speech.id}` : undefined,
     bgmSrc: project.render.bgmId ? `/api/bgm/${project.render.bgmId}` : undefined,
+    sfxSrc: name => `/api/sfx/${name}`,
   });
 }

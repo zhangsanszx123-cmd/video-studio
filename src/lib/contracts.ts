@@ -27,6 +27,7 @@ export type StudioConfig = {
 export type RenderSettings = {
   captionStyle: CaptionStyle; captionSize: number; captionPosition: number;
   bgmId?: string; bgmVolume: number; showHook: boolean; showEndCard: boolean; showProgress: boolean;
+  sfx: boolean; sfxVolume: number;
 };
 export type StoryMeta = { title: string; hook: string; coverText: string; visualBible: string };
 

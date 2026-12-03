@@ -1,6 +1,6 @@
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
 export const defaultConfig: StudioConfig = { ratio:"9:16",pace:"紧凑",style:"写实电影",shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识" };
-export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true };
+export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6 };
 export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
 export type Project = {
   id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
@@ -11,6 +11,10 @@ export type Project = {
   /** Narration changed since the speech asset was generated. */
   speechStale?:boolean;
 };
+/** A project the user opened but never worked on: default name, no script, no shots, no media. */
+export function isEmptyProject(p:Pick<Project,"name"|"text"|"shots"|"speechId"|"finalVideoId">){
+  return !p.text.trim()&&!p.shots.length&&!p.speechId&&!p.finalVideoId&&/^(新项目 \d+|未命名项目)$/.test(p.name.trim());
+}
 export function isProjectId(id: string){return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id);}
 export const projectSteps=[{slug:"setup",title:"文案设置"},{slug:"storyboard",title:"分镜制作"},{slug:"export",title:"合成导出"}] as const;
 
@@ -40,7 +44,8 @@ export function normalizeRender(value:unknown):RenderSettings{
   if(!Number.isInteger(r.captionSize)||r.captionSize<32||r.captionSize>120)r.captionSize=defaultRender.captionSize;
   if(!Number.isFinite(r.captionPosition)||r.captionPosition<40||r.captionPosition>90)r.captionPosition=defaultRender.captionPosition;
   if(!Number.isFinite(r.bgmVolume)||r.bgmVolume<0||r.bgmVolume>1)r.bgmVolume=defaultRender.bgmVolume;
-  for(const k of ["showHook","showEndCard","showProgress"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
+  if(!Number.isFinite(r.sfxVolume)||r.sfxVolume<0||r.sfxVolume>1)r.sfxVolume=defaultRender.sfxVolume;
+  for(const k of ["showHook","showEndCard","showProgress","sfx"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
   if(r.bgmId!==undefined&&(typeof r.bgmId!=="string"||!isProjectId(r.bgmId)))delete r.bgmId;
   return r;
 }

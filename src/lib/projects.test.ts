@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultRender, normalizeProject, normalizeRender, type Project } from "./projects";
+import { defaultRender, isEmptyProject, normalizeProject, normalizeRender, type Project } from "./projects";
+
+test("only untouched projects count as empty", () => {
+  const blank = { name: "新项目 8", text: "  ", shots: [] as Project["shots"] };
+  assert.equal(isEmptyProject(blank), true);
+  assert.equal(isEmptyProject({ ...blank, name: "未命名项目" }), true);
+  assert.equal(isEmptyProject({ ...blank, name: "我的视频" }), false, "renamed");
+  assert.equal(isEmptyProject({ ...blank, text: "文案" }), false, "has script");
+  assert.equal(isEmptyProject({ ...blank, speechId: "x" }), false, "has media");
+});
 
 test("legacy project gains new fields with sensible defaults", () => {
   const legacy = { id: "x", name: "旧", text: "t", config: { ratio: "9:16", pace: "紧凑", style: "写实电影" }, tasks: { 1: "task_1" }, step: 2, createdAt: 1, updatedAt: 1,

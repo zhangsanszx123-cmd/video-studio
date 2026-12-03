@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode } from "react";
 import { usePathname,useRouter } from "next/navigation";
-import { normalizeProject,projectSteps,type Project } from "@/lib/projects";
+import { isEmptyProject,normalizeProject,projectSteps,type Project } from "@/lib/projects";
 import { normalizeVisualStyle } from "@/lib/visual-styles";
 type ContextValue={project:Project;update:(patch:Partial<Project>)=>void;save:()=>Promise<void>;locked:boolean;setLocked:(locked:boolean)=>void};
 const Context=createContext<ContextValue|null>(null);
@@ -47,7 +47,16 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
   useEffect(()=>{const loaded=current.current;if(loaded&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
   useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(locked){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",before);return()=>window.removeEventListener("beforeunload",before);},[locked]);
   async function navigate(step:number){if(locked)return;if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step===2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
-  async function home(){if(locked)return;try{await save();router.push("/");}catch{}}
+  async function home(){
+    if(locked)return;
+    try{
+      const p=current.current;
+      // Leaving a project that was never used discards it instead of cluttering the list.
+      if(p&&isEmptyProject(p)){dirty.current=false;try{localStorage.removeItem(`yingke-project-draft:${id}`);}catch{}await fetch(`/api/projects/${id}?discard=1`,{method:"DELETE"}).catch(()=>{});}
+      else await save();
+      router.push("/");
+    }catch{}
+  }
   if(!project)return <div className="app-loading"><span className="brand-mark" aria-hidden>映</span><p role="status">{error||"正在打开项目…"}</p>{error&&<Link className="button ghost" href="/">返回项目列表</Link>}</div>;
   return <Context.Provider value={{project,update,save,locked,setLocked}}><div className="app-shell">
     <header className="app-header">

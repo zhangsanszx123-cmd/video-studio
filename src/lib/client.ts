@@ -50,6 +50,30 @@ export function useImageTasks(taskIds: string[]) {
 export type Job = { id: string; status: string; stage: string; progress: number; url?: string; seconds?: number; hasCover?: boolean; hasBgm?: boolean; kind?: string };
 export const jobActive = (job?: Job | null) => !!job && ["queued", "rendering"].includes(job.status);
 
+export type StoryboardProgress = { stage: string; shots: number; targetShots: number; chars?: number };
+/** Reads the NDJSON storyboard stream: progress events, then a single result or error. */
+export async function streamStoryboard<T>(body: unknown, onProgress: (p: StoryboardProgress) => void): Promise<T> {
+  const response = await fetch("/api/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(330_000) });
+  if (!response.body) throw new Error("没有收到分镜数据。");
+  if (!response.ok && !response.headers.get("content-type")?.includes("ndjson")) throw new Error((await response.json().catch(() => ({}))).error || "拆分分镜失败。");
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let pending = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    pending += decoder.decode(value, { stream: !done });
+    const lines = pending.split("\n"); pending = done ? "" : lines.pop() || "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line);
+      if (event.type === "progress") onProgress(event);
+      else if (event.type === "error") throw new Error(event.error);
+      else if (event.type === "result") return event as T;
+    }
+    if (done) break;
+  }
+  throw new Error("分镜生成中断，请重试。");
+}
+
 export async function generateSpeech(text: string) {
   const response = await fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(180_000) });
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "生成配音失败。");
