@@ -4,7 +4,7 @@ import { createContext,useCallback,useContext,useEffect,useRef,useState,type Rea
 import { usePathname,useRouter } from "next/navigation";
 import { isEmptyProject,normalizeProject,projectSteps,type Project } from "@/lib/projects";
 import { normalizeVisualStyle } from "@/lib/visual-styles";
-type ContextValue={project:Project;update:(patch:Partial<Project>)=>void;save:()=>Promise<void>;locked:boolean;setLocked:(locked:boolean)=>void};
+type ContextValue={project:Project;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;locked:boolean;setLocked:(locked:boolean)=>void};
 const Context=createContext<ContextValue|null>(null);
 export function useProject(){const value=useContext(Context);if(!value)throw new Error("项目尚未加载。");return value;}
 
@@ -13,23 +13,31 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
   const current=useRef<Project|null>(null),dirty=useRef(false),saveChain=useRef<Promise<void>>(Promise.resolve());
   const router=useRouter(),pathname=usePathname();
   const active=projectSteps.findIndex(s=>pathname.endsWith(`/${s.slug}`));
+  const conflict=useRef(false),[conflicted,setConflicted]=useState(false);
   const save=useCallback(async()=>{
-    const snapshot=current.current;if(!snapshot||!dirty.current)return;
-    const snapshotText=JSON.stringify(snapshot);
+    if(!current.current||!dirty.current)return;
     saveChain.current=saveChain.current.catch(()=>{}).then(async()=>{
+      // Snapshot inside the chain so a queued save carries the revision returned by the one before it.
+      const snapshot=current.current;if(!snapshot||!dirty.current)return;
+      const snapshotText=JSON.stringify(snapshot);
       setSaveState("saving");
       try{
         const r=await fetch(`/api/projects/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:snapshotText});
-        if(!r.ok){const data=await r.json();throw new Error(data.error||"保存项目失败。");}
-        if(JSON.stringify(current.current)===snapshotText){dirty.current=false;try{localStorage.removeItem(`yingke-project-draft:${id}`);}catch{}}
+        const data=await r.json().catch(()=>({}));
+        if(r.status===409){conflict.current=true;setConflicted(true);throw new Error(data.error||"项目已在其他窗口被修改，请刷新页面。");}
+        if(!r.ok)throw new Error(data.error||"保存项目失败。");
+        const unchanged=JSON.stringify(current.current)===snapshotText;
+        if(typeof data.revision==="number"&&current.current){current.current={...current.current,revision:data.revision};setProject(current.current);}
+        try{if(unchanged){dirty.current=false;localStorage.removeItem(`yingke-project-draft:${id}`);}else localStorage.setItem(`yingke-project-draft:${id}`,JSON.stringify(current.current));}catch{}
         setError("");
       }catch(e){setError(e instanceof Error?e.message:"保存失败。");throw e;}
       finally{setSaveState(dirty.current?"dirty":"saved");}
     });
     return saveChain.current;
   },[id]);
-  const update=useCallback((patch:Partial<Project>)=>{
+  const update=useCallback((input:Partial<Project>|((project:Project)=>Partial<Project>))=>{
     if(!current.current)return;
+    const patch=typeof input==="function"?input(current.current):input;
     const next={...current.current,...patch,id,updatedAt:Date.now()};current.current=next;dirty.current=true;setSaveState("dirty");setProject(next);
     try{localStorage.setItem(`yingke-project-draft:${id}`,JSON.stringify(next));}catch{}
   },[id]);
@@ -42,7 +50,7 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
     }).catch(e=>{if(!cancelled)setError(e.message||"读取项目失败。");});
     return()=>{cancelled=true;};
   },[id]);
-  useEffect(()=>{if(!project||saveState!=="dirty")return;const timer=setTimeout(()=>{save().catch(()=>{});},500);return()=>clearTimeout(timer);},[project,saveState,save]);
+  useEffect(()=>{if(!project||saveState!=="dirty"||conflict.current)return;const timer=setTimeout(()=>{save().catch(()=>{});},500);return()=>clearTimeout(timer);},[project,saveState,save]);
   const loadedId=project?.id;
   useEffect(()=>{const loaded=current.current;if(loaded&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
   useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(locked){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",before);return()=>window.removeEventListener("beforeunload",before);},[locked]);
@@ -66,7 +74,7 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
       <nav className="stepper" aria-label="视频制作流程">{projectSteps.map((step,index)=><button key={step.slug} aria-current={active===index?"step":undefined} className={active===index?"is-current":index<active?"is-done":""} disabled={locked} onClick={()=>navigate(index)}><span aria-hidden>{index<active?"✓":index+1}</span>{step.title}</button>)}</nav>
       <span className={`save-state is-${saveState}`} role="status">{saveState==="saving"?"保存中":saveState==="dirty"?"有未保存的修改":"已保存"}</span>
     </header>
-    {error&&<div className="banner is-error" role="alert"><span>{error}</span><button className="link-button" onClick={()=>save().catch(()=>{})}>重试保存</button></div>}
+    {error&&<div className="banner is-error" role="alert"><span>{error}</span>{conflicted?<button className="link-button" onClick={()=>{dirty.current=false;try{localStorage.removeItem(`yingke-project-draft:${id}`);}catch{}window.location.reload();}}>放弃本窗口修改并载入最新版本</button>:<button className="link-button" onClick={()=>save().catch(()=>{})}>重试保存</button>}</div>}
     <main className="app-main">{children}</main>
   </div></Context.Provider>;
 }

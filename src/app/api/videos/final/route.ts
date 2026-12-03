@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ensureImageAsset } from "@/lib/assets";
@@ -11,10 +11,12 @@ import { getProject } from "@/lib/project-store";
 import { errorResponse } from "@/lib/providers";
 import { sfxNames, sfxWav } from "@/lib/sfx";
 import { speechPath, type SpeechAsset } from "@/lib/speech-assets";
+import { withLock } from "@/lib/lock";
 import { toSrt } from "@/lib/subtitles";
 import { wordsFromCaptions } from "@/lib/timeline";
 import { activeJobs, jobPath, renderDirectory, writeJob, type VideoJob } from "@/lib/video-jobs";
 export const runtime = "nodejs";
+const MAX_RENDERS = 2;
 
 export async function POST(request: Request) {
   try {
@@ -29,39 +31,52 @@ export async function POST(request: Request) {
     const speech: SpeechAsset = JSON.parse(await readFile(speechPath(project.speechId, "json"), "utf8"));
     const narration = shots.map(s => s.narration).join("").trim();
     if (speech.text !== narration) throw new Error("旁白已修改，请重新生成配音后再渲染。");
-    const active = activeJobs();
     const signature = JSON.stringify({ shots, tasks: project.tasks, meta, render, ratio: config.ratio, speech: project.speechId });
-    const existing = active.find(j => j.kind === "final" && j.projectId === project.id && j.signature === signature);
-    if (existing) return Response.json(existing, { status: 202 });
-    if (active.length >= 2) throw new Error("已有两个渲染任务在进行，请等待完成后再试。");
-
     const id = randomUUID(), directory = renderDirectory(id);
-    await mkdir(directory, { recursive: true });
-    const images: Record<number, string> = {};
-    for (const shot of shots) {
-      const file = await ensureImageAsset(project.tasks[shot.id]).catch(() => { throw new Error(`分镜 ${shot.id} 的图片尚未完成。`); });
-      images[shot.id] = `shot-${shot.id}${path.extname(file)}`;
-      await copyFile(file, path.join(directory, images[shot.id]));
+    const job: VideoJob = { id, kind: "final", projectId: project.id, signature, imageTaskId: "", shotId: 0, ratio: config.ratio, seconds: 0, motion: "final", hasAudio: true, hasSubtitles: true, status: "queued", progress: 0, stage: "等待渲染成片", createdAt: Date.now(), updatedAt: Date.now() };
+    // The duplicate/limit check and the queued job record are written under one lock, so concurrent requests cannot both pass.
+    const existing = await withLock("final-render", async () => {
+      const active = activeJobs();
+      const duplicate = active.find(j => j.kind === "final" && j.projectId === project.id && j.signature === signature);
+      if (duplicate) return duplicate;
+      if (active.length >= MAX_RENDERS) throw new Error("已有两个渲染任务在进行，请等待完成后再试。");
+      writeJob(job);
+      return null;
+    });
+    if (existing) return Response.json(existing, { status: 202 });
+    try {
+      await mkdir(directory, { recursive: true });
+      const images: Record<number, string> = {};
+      for (const shot of shots) {
+        const file = await ensureImageAsset(project.tasks[shot.id]).catch(() => { throw new Error(`分镜 ${shot.id} 的图片尚未完成。`); });
+        images[shot.id] = `shot-${shot.id}${path.extname(file)}`;
+        await copyFile(file, path.join(directory, images[shot.id]));
+      }
+      await copyFile(speechPath(project.speechId, "mp3"), path.join(directory, "narration.mp3"));
+      let bgmSrc: string | undefined;
+      if (render.bgmId) {
+        const bgm = await findBgm(render.bgmId);
+        await copyFile(bgm.file, path.join(directory, `bgm.${bgm.extension}`));
+        bgmSrc = `static:bgm.${bgm.extension}`;
+      }
+      if (render.sfx) await Promise.all(sfxNames.map(name => writeFile(path.join(directory, `sfx-${name}.wav`), sfxWav(name))));
+      const audioSeconds = await probeDuration(path.join(directory, "narration.mp3"));
+      const words = speech.words?.length ? speech.words : wordsFromCaptions(speech.captions);
+      const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:sfx-${name}.wav` });
+      const cover = { src: `static:${images[shots[0].id]}`, coverText: video.coverText, title: meta.title, ratio: config.ratio };
+      await writeFile(jobPath(id, "props.json"), JSON.stringify({ video, cover }));
+      await writeFile(jobPath(id, "srt"), toSrt(speech.captions));
+      job.seconds = video.durationInFrames / 30; job.hasBgm = !!bgmSrc;
+      writeJob(job);
+      const child = spawn(process.execPath, ["--import", pathToFileURL(path.resolve("scripts/hide-child-windows.mjs")).href, "--import", "tsx", path.resolve("scripts/render-final.mts"), id], { cwd: process.cwd(), env: process.env, detached: true, windowsHide: true, stdio: "ignore" });
+      child.on("error", () => { job.status = "failed"; job.stage = "无法启动渲染进程，请检查 Node.js 和 tsx。"; writeJob(job); rm(directory, { recursive: true, force: true }).catch(() => {}); });
+      child.unref();
+      return Response.json(job, { status: 202 });
+    } catch (error) {
+      // The queued record already counts against the limit; fail it and drop the partial render directory.
+      job.status = "failed"; job.stage = error instanceof Error ? error.message : "渲染准备失败，请重试。"; writeJob(job);
+      await rm(directory, { recursive: true, force: true }).catch(() => {});
+      throw error;
     }
-    await copyFile(speechPath(project.speechId, "mp3"), path.join(directory, "narration.mp3"));
-    let bgmSrc: string | undefined;
-    if (render.bgmId) {
-      const bgm = await findBgm(render.bgmId);
-      await copyFile(bgm.file, path.join(directory, `bgm.${bgm.extension}`));
-      bgmSrc = `static:bgm.${bgm.extension}`;
-    }
-    if (render.sfx) await Promise.all(sfxNames.map(name => writeFile(path.join(directory, `sfx-${name}.wav`), sfxWav(name))));
-    const audioSeconds = await probeDuration(path.join(directory, "narration.mp3"));
-    const words = speech.words?.length ? speech.words : wordsFromCaptions(speech.captions);
-    const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:sfx-${name}.wav` });
-    const cover = { src: `static:${images[shots[0].id]}`, coverText: video.coverText, title: meta.title, ratio: config.ratio };
-    await writeFile(jobPath(id, "props.json"), JSON.stringify({ video, cover }));
-    await writeFile(jobPath(id, "srt"), toSrt(speech.captions));
-    const job: VideoJob = { id, kind: "final", projectId: project.id, signature, imageTaskId: "", shotId: 0, ratio: config.ratio, seconds: video.durationInFrames / 30, motion: "final", hasAudio: true, hasSubtitles: true, hasBgm: !!bgmSrc, status: "queued", progress: 0, stage: "等待渲染成片", createdAt: Date.now(), updatedAt: Date.now() };
-    writeJob(job);
-    const child = spawn(process.execPath, ["--import", pathToFileURL(path.resolve("scripts/hide-child-windows.mjs")).href, "--import", "tsx", path.resolve("scripts/render-final.mts"), id], { cwd: process.cwd(), env: process.env, detached: true, windowsHide: true, stdio: "ignore" });
-    child.on("error", () => { job.status = "failed"; job.stage = "无法启动渲染进程，请检查 Node.js 和 tsx。"; writeJob(job); });
-    child.unref();
-    return Response.json(job, { status: 202 });
   } catch (error) { return errorResponse(error); }
 }

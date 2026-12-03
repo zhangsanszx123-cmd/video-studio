@@ -14,6 +14,9 @@ export function shotsNeedingImages(project: Project, states: Record<string, Imag
   return project.shots.filter(s => !project.tasks[s.id] || project.staleImages?.includes(s.id) || imageFailed(states[project.tasks[s.id]]));
 }
 
+const IMAGE_WAIT_MS = 15 * 60_000;
+const MAX_QUERY_FAILURES = 6;
+
 type Confirm = { images: number; speech: boolean; resolve: (ok: boolean) => void };
 
 export default function ProductionRunner({ states, showResult = false }: { states: Record<string, ImageState>; showResult?: boolean }) {
@@ -69,14 +72,19 @@ export default function ProductionRunner({ states, showResult = false }: { state
         const batch = need.slice(i, i + 2);
         const results = await Promise.all(batch.map(s => api<{ id: string }>("/api/images", { json: imagePayload(latest.current, s), timeout: 180_000 })));
         batch.forEach((s, j) => { tasks = { ...tasks, [s.id]: results[j].id }; stale = stale.filter(id => id !== s.id); });
-        update({ tasks, staleImages: stale });
+        update(p => ({ tasks: { ...p.tasks, ...Object.fromEntries(batch.map((s, j) => [s.id, results[j].id])) }, staleImages: (p.staleImages || []).filter(id => !batch.some(s => s.id === id)) }));
       }
       if (stop.current) return;
       const retried = new Set<number>();
+      const deadline = Date.now() + IMAGE_WAIT_MS;
+      let queryFailures = 0;
       for (;;) {
         const ids = latest.current.shots.map(s => tasks[s.id]);
         // Query errors are transient (network); only a provider "failed" status counts as a failure.
         const statuses = await Promise.all(ids.map(id => api<ImageState>(`/api/images/${encodeURIComponent(id)}`, { timeout: 60_000 }).catch(() => ({ status: "query_error", progress: 0 }) as ImageState)));
+        queryFailures = statuses.some(s => s.status === "query_error") ? queryFailures + 1 : 0;
+        if (queryFailures >= MAX_QUERY_FAILURES) throw new Error("连续多次无法查询画面进度，请检查网络后再点一键成片，已提交的画面不会重复计费。");
+        if (Date.now() > deadline) throw new Error("等待画面生成超时，请稍后再点一键成片继续，已提交的画面不会重复计费。");
         const failed = latest.current.shots.filter((_, i) => statuses[i].status === "failed");
         const exhausted = failed.filter(s => retried.has(s.id));
         if (exhausted.length) throw new Error(`分镜 ${exhausted.map(s => latest.current.shots.indexOf(s) + 1).join("、")} 重试后仍生图失败，请修改提示词后再点一键成片，已完成的画面不会重做。`);
@@ -84,7 +92,7 @@ export default function ProductionRunner({ states, showResult = false }: { state
           setStage(`分镜 ${latest.current.shots.indexOf(s) + 1} 生图失败，正在自动重试一次`);
           const { id } = await api<{ id: string }>("/api/images", { json: imagePayload(latest.current, s), timeout: 180_000 });
           tasks = { ...tasks, [s.id]: id }; retried.add(s.id);
-          update({ tasks });
+          update(p => ({ tasks: { ...p.tasks, [s.id]: id } }));
         }
         if (failed.length) continue;
         const done = statuses.filter(imageDone).length;

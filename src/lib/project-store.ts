@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultConfig, defaultRender, emptyMeta, isEmptyProject, isProjectId, normalizeConfig, normalizeMeta, normalizeProject, normalizeRender, normalizeShot, type Project } from "./projects";
+import { withLock } from "./lock";
 import { normalizeVisualStyle } from "./visual-styles";
 const directory=path.join(process.env.VIDEO_STUDIO_DATA_DIR||path.join(process.cwd(),".local"),"projects");
 function file(id:string){if(!isProjectId(id))throw new Error("项目ID无效。");return path.join(directory,`${id}.json`);}
@@ -18,7 +19,7 @@ export async function listProjects(){
   await Promise.all(abandoned.map(p=>unlink(file(p.id)).catch(()=>{})));
   return projects.filter(p=>!abandoned.includes(p)).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
-export async function createProject(input:unknown){const now=Date.now();const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:{...defaultRender}};return write(apply(p,input));}
+export async function createProject(input:unknown){const now=Date.now();const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:{...defaultRender},revision:0};return write(apply(p,input));}
 function apply(project:Project,value:unknown):Project {
   if(!value || typeof value!=="object")return project;
   const input=value as Record<string,unknown>;const next={...project};
@@ -57,4 +58,14 @@ export async function discardEmptyProject(id:string){
   await unlink(file(id));
   return true;
 }
-export async function updateProject(id:string,input:unknown){return write(apply(await getProject(id),input));}
+export class ConflictError extends Error{constructor(){super("项目已在其他窗口被修改，请刷新页面载入最新版本。");}}
+/** Serialised per project; a client-sent `revision` that no longer matches means another save won the race. */
+export function updateProject(id:string,input:unknown){
+  return withLock(`project:${id}`,async()=>{
+    const project=await getProject(id);
+    const base=input&&typeof input==="object"?(input as {revision?:unknown}).revision:undefined;
+    if(typeof base==="number"&&base!==(project.revision??0))throw new ConflictError();
+    const next=apply(project,input);next.revision=(project.revision??0)+1;
+    return write(next);
+  });
+}

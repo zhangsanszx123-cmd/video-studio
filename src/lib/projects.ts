@@ -10,6 +10,8 @@ export type Project = {
   staleImages?:number[];
   /** Narration changed since the speech asset was generated. */
   speechStale?:boolean;
+  /** Incremented on every save; clients send it back so concurrent saves can be detected. */
+  revision?:number;
 };
 /** A project the user opened but never worked on: default name, no script, no shots, no media. */
 export function isEmptyProject(p:Pick<Project,"name"|"text"|"shots"|"speechId"|"finalVideoId">){

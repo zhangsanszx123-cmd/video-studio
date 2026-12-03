@@ -38,11 +38,10 @@ export default function Storyboard() {
     if (!targets.length) { setNotice("每个镜头都已有画面。要重做某一镜，点它的“重新生成画面”。"); return; }
     setSubmitting(ids => [...ids, ...targets.map(s => s.id)]); setNotice("");
     try {
-      let tasks = { ...project.tasks }, stale = [...(project.staleImages || [])];
       for (const shot of targets) {
         const { id } = await api<{ id: string }>("/api/images", { json: imagePayload(project, shot), timeout: 180_000 });
-        tasks = { ...tasks, [shot.id]: id }; stale = stale.filter(n => n !== shot.id);
-        update({ tasks, staleImages: stale });
+        // Merge into the latest project, so overlapping generate() calls never overwrite each other's paid task ids.
+        update(p => ({ tasks: { ...p.tasks, [shot.id]: id }, staleImages: (p.staleImages || []).filter(n => n !== shot.id) }));
       }
     } catch (e) { setNotice(message(e, "提交生图失败。")); }
     finally { setSubmitting(ids => ids.filter(id => !targets.some(s => s.id === id))); }

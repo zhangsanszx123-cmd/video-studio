@@ -1,9 +1,9 @@
-import { deleteProject,discardEmptyProject,getProject,updateProject } from "@/lib/project-store";
+import { ConflictError,deleteProject,discardEmptyProject,getProject,updateProject } from "@/lib/project-store";
 import { errorResponse } from "@/lib/providers";
 export const runtime="nodejs";
 type Context={params:Promise<{projectId:string}>};
 export async function GET(_request:Request,context:Context){try{return Response.json(await getProject((await context.params).projectId),{headers:{"Cache-Control":"no-store"}});}catch{return Response.json({error:"项目不存在，请返回项目列表。"},{status:404});}}
-export async function PATCH(request:Request,context:Context){try{return Response.json(await updateProject((await context.params).projectId,await request.json()));}catch(e){return errorResponse(e);}}
+export async function PATCH(request:Request,context:Context){try{return Response.json(await updateProject((await context.params).projectId,await request.json()));}catch(e){return e instanceof ConflictError?Response.json({error:e.message,conflict:true},{status:409}):errorResponse(e);}}
 /** Permanently deletes a project; `?discard=1` only drops it if it is still untouched. */
 export async function DELETE(request:Request,context:Context){
   try{
