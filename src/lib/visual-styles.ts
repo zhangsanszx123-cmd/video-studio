@@ -73,8 +73,11 @@ export const legacyStyles: VisualStyle[] = [
   { name: "黑白版画与红色点缀", category: "原有画风", description: "黑白木刻版画：粗粝有力的刻线，强烈的黑白对比与刀痕肌理，油墨压印的纸面质感，人物与场景高度概括，构图饱满有张力", lighting: "纯黑白刻线表现明暗，只有少量红色点缀", avoid: "其他颜色、渐变、照片质感、三维渲染", thumbnail: -1 },
 ];
 export const allVisualStyles = [...visualStyles, ...legacyStyles];
+export const DEFAULT_STYLE = "复古美漫";
 export function normalizeVisualStyle(name: unknown): string {
-  return typeof name !== "string" || !name.trim() || name === "暗色电影感概念插画" ? "写实电影" : name;
+  if (typeof name !== "string" || !name.trim()) return DEFAULT_STYLE;
+  // Retired style name from early projects; it was a photographic look, so it maps to 写实电影.
+  return name === "暗色电影感概念插画" ? "写实电影" : name;
 }
 
 /** Style text sent to the storyboard and image models: look, lighting and what to avoid. */

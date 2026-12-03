@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultRender, isEmptyProject, normalizeProject, normalizeRender, type Project } from "./projects";
+import { defaultConfig, defaultRender, isEmptyProject, normalizeConfig, normalizeProject, normalizeRender, type Project } from "./projects";
 
 test("only untouched projects count as empty", () => {
   const blank = { name: "新项目 8", text: "  ", shots: [] as Project["shots"] };
@@ -49,4 +49,13 @@ test("normalizeRender keeps only valid custom sfx slots and defaults new switche
 test("normalizeConfig fills and clamps speech speed", () => {
   assert.equal(normalizeProject({ config: {} } as Project).config.speechSpeed, 1);
   assert.equal(normalizeProject({ config: { speechSpeed: 9 } } as unknown as Project).config.speechSpeed, 1.5);
+});
+
+test("new projects default to landscape, 复古美漫 and 1.3x speech; legacy values are kept", () => {
+  assert.equal(defaultConfig.ratio, "16:9");
+  assert.equal(defaultConfig.style, "复古美漫");
+  assert.equal(defaultConfig.speechSpeed, 1.3);
+  assert.equal(normalizeConfig(defaultConfig).speechSpeed, 1.3);
+  assert.equal(normalizeConfig({ ratio: "9:16", style: "写实电影" }).speechSpeed, 1, "projects saved before speed existed stay at 1.0x");
+  assert.equal(normalizeConfig({ speechSpeed: 1.15 }).speechSpeed, 1.15);
 });

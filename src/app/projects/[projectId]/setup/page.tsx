@@ -47,7 +47,7 @@ export default function Setup(){
             <label className="field"><span>图片清晰度</span><select className="input" value={config.imageResolution||"1k"} disabled={locked} onChange={e=>setConfig({imageResolution:e.target.value as StudioConfig["imageResolution"]})}><option value="1k">1K（推荐）</option><option value="2k">2K</option><option value="4k">4K</option></select></label>
           </div>
           <label className="field"><span>配音语速 <output>{speed.toFixed(2)}x</output></span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={locked} onChange={e=>setSpeed(Number(e.target.value))} aria-label="配音语速"/></label>
-          <p className="field-note">抖音口播常用 1.10x–1.25x。语速影响时长估算和最终配音，改动后已有配音需重新生成。</p>
+          <p className="field-note">新项目默认 1.30x，抖音口播常用 1.10x–1.30x。语速影响时长估算和最终配音，改动后已有配音需重新生成。</p>
         </section>
       </aside>
     </div>
