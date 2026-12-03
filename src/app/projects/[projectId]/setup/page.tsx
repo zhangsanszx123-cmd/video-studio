@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useProject } from "@/components/project-provider";
 import StylePicker from "@/components/style-picker";
 import { genres,platforms,type StudioConfig } from "@/lib/contracts";
-import { checkScript } from "@/lib/script-check";
+import { checkScript, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
 const example="道家识人术就一条：反过来看。不看相，不问卦，就看一样，看他多什么。一个人拼命往外显摆的，恰恰是他最缺的。总说自己不在乎钱的，往往最在乎钱；逢人就讲自己多忙的，其实最怕被人看轻。下次再遇到这样的人，你就懂了。关注我，下期教你看穿第二种人。";
 
 function Segmented<T extends string>({label,value,options,disabled,onChange}:{label:string;value:T;options:readonly {value:T;label:string;hint?:string}[];disabled:boolean;onChange:(v:T)=>void}){
@@ -15,6 +15,9 @@ export default function Setup(){
   const {project,update,save,locked}=useProject();const router=useRouter();const [error,setError]=useState("");const [moving,setMoving]=useState(false);
   const config=project.config;
   const setConfig=(patch:Partial<StudioConfig>)=>update({config:{...config,...patch}});
+  const speed=normalizeSpeed(config.speechSpeed);
+  // New speed needs new speech; mark existing speech for regeneration.
+  const setSpeed=(value:number)=>update(p=>({config:{...p.config,speechSpeed:normalizeSpeed(value)},...(p.speechId?{speechStale:true}:{})}));
   const report=checkScript(project.text,config.platform,config.speechSpeed);
   async function next(){if(!project.text.trim()){setError("请先输入文案。");return;}setMoving(true);try{update({step:2});await save();router.push(`/projects/${project.id}/storyboard`);}catch{setError("项目尚未保存成功，请重试。");}finally{setMoving(false);}}
   return <div className="page">
@@ -43,6 +46,8 @@ export default function Setup(){
             <label className="field"><span>运镜力度</span><select className="input" value={config.pace} disabled={locked} onChange={e=>setConfig({pace:e.target.value as StudioConfig["pace"]})}><option value="紧凑">紧凑</option><option value="标准">舒缓</option></select></label>
             <label className="field"><span>图片清晰度</span><select className="input" value={config.imageResolution||"1k"} disabled={locked} onChange={e=>setConfig({imageResolution:e.target.value as StudioConfig["imageResolution"]})}><option value="1k">1K（推荐）</option><option value="2k">2K</option><option value="4k">4K</option></select></label>
           </div>
+          <label className="field"><span>配音语速 <output>{speed.toFixed(2)}x</output></span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={locked} onChange={e=>setSpeed(Number(e.target.value))} aria-label="配音语速"/></label>
+          <p className="field-note">抖音口播常用 1.10x–1.25x。语速影响时长估算和最终配音，改动后已有配音需重新生成。</p>
         </section>
       </aside>
     </div>
