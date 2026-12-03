@@ -73,7 +73,7 @@ export async function POST(request: Request) {
             if (!problems.length && checked.result) { send({ type: "result", ...checked.result, shotDensity: density, targetShots }); controller.close(); return; }
           }
           send({ type: "progress", stage: `校验未通过（${problems.join("；")}），自动重写一次`, shots: 0, targetShots });
-          history.push({ role: "assistant", content }, { role: "user", content: `上一次输出不合格：${problems.join("；")}请严格按规则重新输出完整JSON。` });
+          history.push({ role: "assistant", content }, { role: "user", content: `上一次输出不合格：${problems.join("；")}请保留原有的镜头结构和画面设计，只修正这些问题：narration 必须逐字取自原文、按顺序完整覆盖、不重复不改写。重新输出完整JSON。` });
         }
         throw new Error(`分镜未通过校验（${problems.join("；")}），请重试。`);
       } catch (error) {

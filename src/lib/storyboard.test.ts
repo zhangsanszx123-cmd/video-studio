@@ -124,3 +124,10 @@ test("style brief keeps photographic lighting away from ink, line and pixel styl
   assert.match(messages[1].content, /以画风为准/);
   assert.doesNotMatch(messages[0].content, /高饱和/);
 });
+
+test("storyboard prompt covers beats, visual metaphors, image-prompt structure and packaging rules", () => {
+  const { messages } = storyboardMessages({ text: source, style: "水墨", ratio: "16:9", pace: "标准", density: "精简", platform: "抖音", genre: "知识" });
+  const system = messages[0].content;
+  for (const rule of [/beat/, /视觉隐喻/, /至少变化两项/, /60–150字/, /横屏16:9/, /舒缓/, /不要复述画风说明/, /flash与glitch合计不超过3次/, /不要和hook完全相同/]) assert.match(system, rule);
+  assert.doesNotMatch(messages[1].content, /必须明确使用这一画风/, "style message no longer asks prompts to restate the style");
+});
