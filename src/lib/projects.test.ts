@@ -35,3 +35,13 @@ test("render settings reject out-of-range values", () => {
   assert.equal(r.showHook, true);
   assert.equal(r.bgmId, undefined);
 });
+
+test("normalizeRender keeps only valid custom sfx slots and defaults new switches", () => {
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const r = normalizeRender({ sfxCustom: { whoosh: id, hit: "../etc/passwd", bogus: id, pop: 5 }, sfxKeyword: "no" });
+  assert.deepEqual(r.sfxCustom, { whoosh: id });
+  assert.equal(r.sfxKeyword, true);
+  assert.equal(r.sfxEnding, true);
+  assert.equal(normalizeRender({ sfxCustom: { hit: "bad" } }).sfxCustom, undefined);
+  assert.equal(normalizeRender({}).sfxCustom, undefined);
+});

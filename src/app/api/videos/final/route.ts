@@ -9,7 +9,8 @@ import { buildFinalProps } from "@/lib/final-props";
 import { probeDuration } from "@/lib/media";
 import { getProject } from "@/lib/project-store";
 import { errorResponse } from "@/lib/providers";
-import { sfxNames, sfxWav } from "@/lib/sfx";
+import { sfxNames, sfxWav, slotOf, type SfxName } from "@/lib/sfx";
+import { findSfxCustom } from "@/lib/sfx-custom";
 import { speechPath, type SpeechAsset } from "@/lib/speech-assets";
 import { withLock } from "@/lib/lock";
 import { toSrt } from "@/lib/subtitles";
@@ -59,10 +60,18 @@ export async function POST(request: Request) {
         await copyFile(bgm.file, path.join(directory, `bgm.${bgm.extension}`));
         bgmSrc = `static:bgm.${bgm.extension}`;
       }
-      if (render.sfx) await Promise.all(sfxNames.map(name => writeFile(path.join(directory, `sfx-${name}.wav`), sfxWav(name))));
+      // Custom uploads replace a slot's built-in sound; a missing upload quietly falls back to the synthesised one.
+      const sfxFiles: Partial<Record<SfxName, string>> = {};
+      if (render.sfx) await Promise.all(sfxNames.map(async name => {
+        const id = render.sfxCustom?.[slotOf(name)];
+        if (id) {
+          try { const custom = await findSfxCustom(id); sfxFiles[name] = `sfx-${name}.${custom.extension}`; await copyFile(custom.file, path.join(directory, sfxFiles[name]!)); return; } catch { delete sfxFiles[name]; }
+        }
+        sfxFiles[name] = `sfx-${name}.wav`; await writeFile(path.join(directory, sfxFiles[name]!), sfxWav(name));
+      }));
       const audioSeconds = await probeDuration(path.join(directory, "narration.mp3"));
       const words = speech.words?.length ? speech.words : wordsFromCaptions(speech.captions);
-      const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:sfx-${name}.wav` });
+      const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:${sfxFiles[name] ?? `sfx-${name}.wav`}` });
       const cover = { src: `static:${images[shots[0].id]}`, coverText: video.coverText, title: meta.title, ratio: config.ratio };
       await writeFile(jobPath(id, "props.json"), JSON.stringify({ video, cover }));
       await writeFile(jobPath(id, "srt"), toSrt(speech.captions));

@@ -1,5 +1,5 @@
 import type { CaptionStyle, Motion, RenderSettings, Shot, ShotType, StoryMeta, TransitionKind } from "./contracts";
-import type { SfxName } from "./sfx";
+import { sfxBaseGain, type SfxName } from "./sfx";
 import type { TimedWord } from "./subtitles";
 import { alignShots, kineticCaptions, type KineticCaption } from "./timeline";
 
@@ -12,6 +12,8 @@ const KEYWORD_SFX_GAP = 8 * FPS;
 const KEYWORD_GAP_FROM_TRANSITION = 3 * FPS;
 const OPENING_GAIN = 0.7;
 const OPENING_QUIET_FRAMES = FPS;
+const ENDING_GAIN = 0.8;
+const SPEECH_DUCK = 0.7;
 
 export type FinalShot = { id: number; src: string; motion: Motion; shotType: ShotType; transition: TransitionKind; from: number; duration: number };
 export type FinalVideoProps = {
@@ -23,34 +25,48 @@ export type FinalVideoProps = {
 };
 export type SfxCue = { name: SfxName; src: string; frame: number; gain?: number };
 
-/** Leave quiet stretches between effects, giving transitions priority over keywords. */
-export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string; opening?: boolean }): SfxCue[] {
+export type SfxGroups = { transition: boolean; keyword: boolean; opening: boolean; ending: boolean };
+const POP_ROTATION = ["pop", "pop2", "pop3"] as const;
+
+/**
+ * Plans sound effects: each transition kind has its own sound, impact moves get a thud, keywords rotate
+ * through pitch variants, and cues that land on speech are lowered so they never cover the voice.
+ * Quiet stretches are left between effects, giving transitions priority over keywords.
+ */
+export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string; opening?: boolean; endingFrame?: number; groups?: Partial<SfxGroups>; speech?: [number, number][] }): SfxCue[] {
+  const groups: SfxGroups = { transition: true, keyword: true, opening: true, ending: true, ...options.groups };
   const transitions: Omit<SfxCue, "src">[] = [];
-  for (const shot of shots.slice(1)) {
+  if (groups.transition) for (const shot of shots.slice(1)) {
     const moving = shot.transition === "whip" || shot.transition === "zoom";
-    const hard = shot.transition === "flash" || shot.transition === "glitch";
-    if (!moving && !hard) continue;
+    const name: SfxName | undefined = moving ? "whoosh" : shot.transition === "flash" ? "shimmer" : shot.transition === "glitch" ? "glitch" : shot.motion === "impact" ? "thud" : undefined;
+    if (!name) continue;
     const frame = moving ? shot.from - 8 : shot.from;
     const previous = transitions.at(-1);
     if (frame < 0 || (previous && frame - previous.frame < TRANSITION_SFX_GAP)) continue;
-    transitions.push({ name: moving ? "whoosh" : "hit", frame });
+    transitions.push({ name, frame });
   }
   const cues: Omit<SfxCue, "src">[] = [...transitions];
   // The hook text punches in on frame 0; give it an impact hit and keep keyword pops out of its way.
-  if (options.opening) cues.push({ name: "hit", frame: 0, gain: OPENING_GAIN });
-  let previousKeyword = -Infinity;
-  for (const caption of options.captions ?? []) {
+  const opening = !!options.opening && groups.opening;
+  if (opening) cues.push({ name: "hit", frame: 0, gain: OPENING_GAIN });
+  let previousKeyword = -Infinity, popIndex = 0;
+  if (groups.keyword) for (const caption of options.captions ?? []) {
     for (const word of caption.words) {
       if (!word.keywordStart) continue;
       const frame = Math.ceil(word.start * FPS);
       if (frame - previousKeyword < KEYWORD_SFX_GAP) continue;
-      if (options.opening && frame < OPENING_QUIET_FRAMES) continue;
+      if (opening && frame < OPENING_QUIET_FRAMES) continue;
       if (transitions.some(cue => Math.abs(frame - cue.frame) < KEYWORD_GAP_FROM_TRANSITION)) continue;
-      cues.push({ name: "pop", frame, gain: 0.35 });
+      cues.push({ name: POP_ROTATION[popIndex++ % POP_ROTATION.length], frame, gain: 0.35 });
       previousKeyword = frame;
     }
   }
-  return cues.sort((a, b) => a.frame - b.frame).map(cue => ({ ...cue, src: options.src(cue.name) }));
+  if (groups.ending && options.endingFrame !== undefined) cues.push({ name: "ding", frame: options.endingFrame + 6, gain: ENDING_GAIN });
+  const spoken = (frame: number) => (options.speech ?? []).some(([start, end]) => frame / FPS >= start && frame / FPS <= end);
+  return cues.sort((a, b) => a.frame - b.frame).map(cue => {
+    const ducked = cue.frame > 0 && cue.name !== "ding" && spoken(cue.frame) ? SPEECH_DUCK : 1;
+    return { ...cue, gain: Math.round((cue.gain ?? 1) * sfxBaseGain[cue.name] * ducked * 1000) / 1000, src: options.src(cue.name) };
+  });
 }
 
 /** Synthetic timestamps at a typical Mandarin narration pace, so previews work before TTS exists. */
@@ -85,7 +101,7 @@ export function buildFinalProps(input: {
   const keywords = shots.flatMap(s => s.keywords);
   const captions = kineticCaptions(words, keywords, ratio === "9:16" ? 12 : 18);
   const hook = render.showHook ? meta.hook.trim() : "";
-  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook }) : [];
+  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook, endingFrame: endCardFrames > 0 ? speechFrames : undefined, speech: captions.map(c => [c.start, c.end]), groups: { transition: render.sfxTransition, keyword: render.sfxKeyword, opening: render.sfxOpening, ending: render.sfxEnding } }) : [];
   return {
     sfx, sfxVolume: render.sfxVolume,
     ratio, durationInFrames: speechFrames + endCardFrames, shots: finalShots, captions,

@@ -1,7 +1,8 @@
+import { sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
 export const defaultConfig: StudioConfig = { ratio:"9:16",pace:"紧凑",style:"写实电影",shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识" };
-export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6 };
+export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6,sfxTransition:true,sfxKeyword:true,sfxOpening:true,sfxEnding:true };
 export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
 export type Project = {
   id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
@@ -49,7 +50,8 @@ export function normalizeRender(value:unknown):RenderSettings{
   if(!Number.isFinite(r.captionPosition)||r.captionPosition<40||r.captionPosition>90)r.captionPosition=defaultRender.captionPosition;
   if(!Number.isFinite(r.bgmVolume)||r.bgmVolume<0||r.bgmVolume>1)r.bgmVolume=defaultRender.bgmVolume;
   if(!Number.isFinite(r.sfxVolume)||r.sfxVolume<0||r.sfxVolume>1)r.sfxVolume=defaultRender.sfxVolume;
-  for(const k of ["showHook","showEndCard","showProgress","sfx"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
+  for(const k of ["showHook","showEndCard","showProgress","sfx","sfxTransition","sfxKeyword","sfxOpening","sfxEnding"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
+  if(r.sfxCustom!==undefined){const custom:Partial<Record<SfxSlot,string>>={};if(r.sfxCustom&&typeof r.sfxCustom==="object")for(const slot of sfxSlots){const id=(r.sfxCustom as Record<string,unknown>)[slot];if(typeof id==="string"&&isProjectId(id))custom[slot]=id;}if(Object.keys(custom).length)r.sfxCustom=custom;else delete r.sfxCustom;}
   if(r.bgmId!==undefined&&(typeof r.bgmId!=="string"||!isProjectId(r.bgmId)))delete r.bgmId;
   return r;
 }

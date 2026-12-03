@@ -1,5 +1,6 @@
 import type { Shot } from "./contracts";
 import { buildFinalProps, estimateWords } from "./final-props";
+import { slotOf } from "./sfx";
 import type { Project } from "./projects";
 import type { TimedWord } from "./subtitles";
 import type { ImageState } from "./client";
@@ -17,6 +18,6 @@ export function previewProps(project: Project, states: Record<string, ImageState
     render: { ...project.render, showHook: options.hook ?? project.render.showHook, showEndCard: options.endCard ?? project.render.showEndCard },
     narrationSrc: speech ? `/api/speech/${speech.id}` : undefined,
     bgmSrc: project.render.bgmId ? `/api/bgm/${project.render.bgmId}` : undefined,
-    sfxSrc: name => `/api/sfx/${name}`,
+    sfxSrc: name => { const id = project.render.sfxCustom?.[slotOf(name)]; return id ? `/api/sfx-custom/${id}` : `/api/sfx/${name}`; },
   });
 }
