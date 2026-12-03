@@ -33,7 +33,7 @@ export function FinalVideo(props: FinalVideoProps) {
     </Sequence>
     {props.endCardFrames > 0 && <EndCard text={props.coverText || props.title} from={speechEnd} />}
     {props.narrationSrc && <Audio src={resolveSrc(props.narrationSrc)} />}
-    {(props.sfx || []).map((cue, i) => <Sequence key={`${cue.name}-${i}`} from={cue.frame} durationInFrames={Math.round(fps * .9)} layout="none"><Audio src={resolveSrc(cue.src)} volume={props.sfxVolume} /></Sequence>)}
+    {(props.sfx || []).map((cue, i) => <Sequence key={`${cue.name}-${i}`} from={cue.frame} durationInFrames={Math.round(fps * .9)} layout="none"><Audio src={resolveSrc(cue.src)} volume={props.sfxVolume * (cue.gain ?? 1)} /></Sequence>)}
     {props.bgmSrc && <Audio src={resolveSrc(props.bgmSrc)} loop loopVolumeCurveBehavior="extend" volume={f => duckedVolume(f / fps, props.speech, props.bgmVolume, durationInFrames / fps)} />}
   </AbsoluteFill>;
 }

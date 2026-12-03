@@ -53,7 +53,7 @@ export function alignShots(shots: Pick<Shot, "id" | "narration">[], words: Timed
   return shots.map((s, i) => ({ id: s.id, start: starts[i], end: i + 1 < shots.length ? starts[i + 1] : Math.max(totalSeconds, starts[i] + 0.3) }));
 }
 
-export type CaptionWord = { text: string; start: number; end: number; highlight: boolean };
+export type CaptionWord = { text: string; start: number; end: number; highlight: boolean; keywordStart?: boolean };
 export type KineticCaption = { start: number; end: number; words: CaptionWord[] };
 
 /**
@@ -93,7 +93,10 @@ function markKeywords(words: CaptionWord[], keywords: string[]) {
     const key = Array.from(keyword.replace(/[\s\p{P}\p{S}]/gu, ""));
     if (!key.length) continue;
     for (let i = 0; i + key.length <= chars.length; i++) {
-      if (key.every((c, j) => chars[i + j] === c)) for (let j = 0; j < key.length; j++) words[owner[i + j]].highlight = true;
+      if (!key.every((c, j) => chars[i + j] === c)) continue;
+      const matched = words.slice(owner[i], owner[i + key.length - 1] + 1);
+      if (!matched.some(word => word.highlight)) matched[0].keywordStart = true;
+      for (const word of matched) word.highlight = true;
     }
   }
 }

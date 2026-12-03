@@ -7,6 +7,9 @@ export const FPS = 30;
 export const TRANSITION_FRAMES = 10;
 export const END_CARD_SECONDS = 2;
 export const HOOK_SECONDS = 2.4;
+const TRANSITION_SFX_GAP = 4 * FPS;
+const KEYWORD_SFX_GAP = 8 * FPS;
+const KEYWORD_GAP_FROM_TRANSITION = 3 * FPS;
 
 export type FinalShot = { id: number; src: string; motion: Motion; shotType: ShotType; transition: TransitionKind; from: number; duration: number };
 export type FinalVideoProps = {
@@ -16,19 +19,33 @@ export type FinalVideoProps = {
   captionStyle: CaptionStyle; captionSize: number; captionPosition: number; showProgress: boolean;
   sfx: SfxCue[]; sfxVolume: number;
 };
-export type SfxCue = { name: SfxName; src: string; frame: number };
+export type SfxCue = { name: SfxName; src: string; frame: number; gain?: number };
 
-/** Sound accents on the edit: whoosh into moving transitions, a boom on hard hits, a pop on the end card. */
-export function sfxCues(shots: FinalShot[], options: { hook: boolean; endCardFrom?: number; src: (name: SfxName) => string }): SfxCue[] {
-  const cues: Omit<SfxCue, "src">[] = [];
-  if (options.hook) cues.push({ name: "hit", frame: 0 });
-  shots.forEach((s, i) => {
-    if (i === 0) return;
-    if (s.transition === "whip" || s.transition === "zoom") cues.push({ name: "whoosh", frame: s.from - 8 });
-    else if (s.transition === "flash" || s.transition === "glitch" || s.motion === "impact") cues.push({ name: "hit", frame: s.from });
-  });
-  if (options.endCardFrom !== undefined) cues.push({ name: "pop", frame: options.endCardFrom + 4 });
-  return cues.filter(c => c.frame >= 0).map(c => ({ ...c, src: options.src(c.name) }));
+/** Leave quiet stretches between effects, giving transitions priority over keywords. */
+export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string }): SfxCue[] {
+  const transitions: Omit<SfxCue, "src">[] = [];
+  for (const shot of shots.slice(1)) {
+    const moving = shot.transition === "whip" || shot.transition === "zoom";
+    const hard = shot.transition === "flash" || shot.transition === "glitch";
+    if (!moving && !hard) continue;
+    const frame = moving ? shot.from - 8 : shot.from;
+    const previous = transitions.at(-1);
+    if (frame < 0 || (previous && frame - previous.frame < TRANSITION_SFX_GAP)) continue;
+    transitions.push({ name: moving ? "whoosh" : "hit", frame });
+  }
+  const cues = [...transitions];
+  let previousKeyword = -Infinity;
+  for (const caption of options.captions ?? []) {
+    for (const word of caption.words) {
+      if (!word.keywordStart) continue;
+      const frame = Math.ceil(word.start * FPS);
+      if (frame - previousKeyword < KEYWORD_SFX_GAP) continue;
+      if (transitions.some(cue => Math.abs(frame - cue.frame) < KEYWORD_GAP_FROM_TRANSITION)) continue;
+      cues.push({ name: "pop", frame, gain: 0.35 });
+      previousKeyword = frame;
+    }
+  }
+  return cues.sort((a, b) => a.frame - b.frame).map(cue => ({ ...cue, src: options.src(cue.name) }));
 }
 
 /** Synthetic timestamps at a typical Mandarin narration pace, so previews work before TTS exists. */
@@ -63,7 +80,7 @@ export function buildFinalProps(input: {
   const keywords = shots.flatMap(s => s.keywords);
   const captions = kineticCaptions(words, keywords, ratio === "9:16" ? 12 : 18);
   const hook = render.showHook ? meta.hook.trim() : "";
-  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { hook: !!hook, endCardFrom: endCardFrames ? speechFrames : undefined, src: input.sfxSrc }) : [];
+  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc }) : [];
   return {
     sfx, sfxVolume: render.sfxVolume,
     ratio, durationInFrames: speechFrames + endCardFrames, shots: finalShots, captions,

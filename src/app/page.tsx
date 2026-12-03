@@ -4,7 +4,6 @@ import { useEffect,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
 import { defaultConfig,projectSteps,type Project } from "@/lib/projects";
 
-type Trashed={id:string;name:string;meta?:{title?:string};shotCount:number;deletedAt:number};
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
 function stageOf(p:Project){if(p.finalVideoId)return {label:"已成片",value:3};if(!p.shots.length)return {label:p.text.trim()?"待拆分镜":"待写文案",value:p.text.trim()?.5:0};const done=Object.keys(p.tasks).length/p.shots.length;return {label:p.step===3?"待合成":"制作分镜",value:1+Math.min(1,done)};}
 
@@ -22,7 +21,7 @@ async function importLegacy({board,draft}:Legacy):Promise<Project>{
 }
 
 export default function Projects(){
-  const router=useRouter();const started=useRef(false);const [projects,setProjects]=useState<Project[]>([]),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[query,setQuery]=useState(""),[error,setError]=useState(""),[trash,setTrash]=useState<Trashed[]>([]);
+  const router=useRouter();const started=useRef(false);const [projects,setProjects]=useState<Project[]>([]),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[query,setQuery]=useState(""),[error,setError]=useState("");
   const [hasLegacy,setHasLegacy]=useState(false);
   useEffect(()=>{if(started.current)return;started.current=true;(async()=>{
     try{
@@ -40,18 +39,11 @@ export default function Projects(){
     try{const p=await importLegacy(legacy);setProjects(list=>[p,...list]);}catch(e){setError(e instanceof Error?e.message:"导入失败。");}
   }
   async function create(){if(creating)return;setCreating(true);setError("");try{const r=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:`新项目 ${projects.length+1}`})});const p=await r.json();if(!r.ok)throw new Error(p.error);router.push(`/projects/${p.id}/setup`);}catch(e){setError(e instanceof Error?e.message:"创建项目失败。");setCreating(false);}}
-  const [trashTick,setTrashTick]=useState(0);const loadTrash=()=>setTrashTick(n=>n+1);
-  useEffect(()=>{let cancelled=false;fetch("/api/projects/trash",{cache:"no-store"}).then(r=>r.json()).then(d=>{if(!cancelled)setTrash(d.projects||[]);}).catch(()=>{});return()=>{cancelled=true;};},[trashTick]);
   async function remove(p:Project){
-    if(!window.confirm(`删除项目“${p.meta?.title||p.name}”？\n它会移到“最近删除”，30 天内可以恢复。`))return;
+    if(!window.confirm(`永久删除项目“${p.meta?.title||p.name}”？\n${p.shots.length} 个镜头${p.finalVideoId?"，含已生成的成片记录":""}。\n删除后无法恢复。`))return;
     setError("");
-    try{const r=await fetch(`/api/projects/${p.id}`,{method:"DELETE"});if(!r.ok&&r.status!==404)throw new Error((await r.json().catch(()=>({}))).error||"删除失败。");try{localStorage.removeItem(`yingke-project-draft:${p.id}`);}catch{}setProjects(list=>list.filter(x=>x.id!==p.id));loadTrash();}
+    try{const r=await fetch(`/api/projects/${p.id}`,{method:"DELETE"});if(!r.ok&&r.status!==404)throw new Error((await r.json().catch(()=>({}))).error||"删除失败。");try{localStorage.removeItem(`yingke-project-draft:${p.id}`);}catch{}setProjects(list=>list.filter(x=>x.id!==p.id));}
     catch(e){setError(e instanceof Error?e.message:"删除失败。");}
-  }
-  async function restore(id:string){
-    setError("");
-    try{const r=await fetch("/api/projects/trash",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});const p=await r.json();if(!r.ok)throw new Error(p.error||"恢复失败。");setProjects(list=>[p,...list]);setTrash(list=>list.filter(x=>x.id!==id));}
-    catch(e){setError(e instanceof Error?e.message:"恢复失败。");}
   }
   const filtered=projects.filter(p=>`${p.name} ${p.text} ${p.meta?.title||""}`.includes(query.trim()));
   const href=(p:Project)=>`/projects/${p.id}/${projectSteps[(p.shots.length?p.step:1)-1].slug}`;
@@ -88,10 +80,6 @@ export default function Projects(){
       </Link><button type="button" className="card-delete" aria-label={`删除项目 ${p.meta?.title||p.name}`} title="删除项目" onClick={()=>remove(p)}>删除</button></div>;})}</div>
       :<div className="empty-state"><h2>{query?"没有匹配的项目":"还没有项目"}</h2><p>{query?"换个关键词试试。":"新建一个项目，粘贴你的口播文案就能开始。"}</p>{!query&&<button className="button primary" disabled={creating} onClick={create}>新建视频项目</button>}</div>}
       {hasLegacy&&<p className="legacy-note muted">这个浏览器里还保存着旧版草稿。<button className="link-button" onClick={reimport}>重新导入旧版草稿</button></p>}
-      {trash.length>0&&<details className="trash">
-        <summary>最近删除 <span className="count">{trash.length}</span><span className="muted">30 天后自动清除</span></summary>
-        <ul>{trash.map(t=><li key={t.id}><div><strong>{t.meta?.title||t.name}</strong><span className="muted">{t.shotCount?`${t.shotCount} 镜 · `:""}{dateFormat.format(t.deletedAt)} 删除</span></div><button className="button ghost" onClick={()=>restore(t.id)}>恢复</button></li>)}</ul>
-      </details>}
     </main>
   </div>;
 }

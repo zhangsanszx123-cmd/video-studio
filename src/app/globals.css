@@ -148,14 +148,6 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .project-foot .is-done { color: var(--ok); font-weight: 700; }
 
 .legacy-note { margin-top: 28px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
-.trash { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 16px; }
-.trash summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; width: fit-content; }
-.trash summary .muted { font-weight: 400; font-size: 12.5px; margin-left: 8px; }
-.trash ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
-.trash li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 8px 8px 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); }
-.trash li div { display: flex; flex-direction: column; min-width: 0; }
-.trash li strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trash li .muted { font-size: 12px; }
 
 /* ===== Setup ===== */
 .setup-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); gap: 20px; align-items: start; }

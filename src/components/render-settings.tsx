@@ -46,7 +46,7 @@ export default function RenderSettings({ value, disabled, onChange }: { value: S
       {error && <p className="field-error" role="alert">{error}</p>}
     </fieldset>
     <fieldset className="field toggles"><legend>音效</legend>
-      <label className="toggle"><input type="checkbox" checked={value.sfx} disabled={disabled} onChange={e => onChange({ sfx: e.target.checked })} /><span>转场呼啸声、重音和片尾提示音（程序合成，无版权问题）</span></label>
+      <label className="toggle"><input type="checkbox" checked={value.sfx} disabled={disabled} onChange={e => onChange({ sfx: e.target.checked })} /><span>重点转场和少量关键词音效</span></label>
       {value.sfx && <label className="field"><span>音效音量 <output>{Math.round(value.sfxVolume * 100)}%</output></span><input type="range" min={0} max={100} value={Math.round(value.sfxVolume * 100)} disabled={disabled} onChange={e => onChange({ sfxVolume: Number(e.target.value) / 100 })} /></label>}
     </fieldset>
     <fieldset className="field toggles"><legend>包装</legend>

@@ -4,7 +4,7 @@ export const runtime="nodejs";
 type Context={params:Promise<{projectId:string}>};
 export async function GET(_request:Request,context:Context){try{return Response.json(await getProject((await context.params).projectId),{headers:{"Cache-Control":"no-store"}});}catch{return Response.json({error:"项目不存在，请返回项目列表。"},{status:404});}}
 export async function PATCH(request:Request,context:Context){try{return Response.json(await updateProject((await context.params).projectId,await request.json()));}catch(e){return errorResponse(e);}}
-/** Moves a project to the recycle bin; `?discard=1` drops it permanently, but only if it is still untouched. */
+/** Permanently deletes a project; `?discard=1` only drops it if it is still untouched. */
 export async function DELETE(request:Request,context:Context){
   try{
     const id=(await context.params).projectId;
