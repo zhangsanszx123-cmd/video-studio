@@ -115,7 +115,8 @@ test("style brief keeps photographic lighting away from ink, line and pixel styl
   }
   assert.match(styleBrief("写实电影").avoid, /插画感/);
   assert.match(styleBrief("三渲二现代").avoid, /真人照片质感/);
-  assert.match(styleBrief("游戏CG").lighting, /三维光照/);
+  assert.match(styleBrief("游戏CG").lighting, /体积光/);
+  assert.ok(allVisualStyles.every(s => s.avoid && s.description.length > 40), "every style has a rich description and exclusions");
   assert.ok(allVisualStyles.every(s => styleBrief(s.name).lighting), "every style gets lighting guidance");
   assert.equal(styleBrief("自定义的奇怪画风").description, "自定义的奇怪画风");
   const { messages } = storyboardMessages({ text: source, style: styleBrief("水墨风"), ratio: "9:16", pace: "紧凑", density: "精简", platform: "抖音", genre: "知识" });
