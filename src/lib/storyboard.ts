@@ -62,56 +62,81 @@ export function parseModelJson(content: string): unknown {
 }
 
 const SENTENCE_END = /[。！？!?；;…]/, CLAUSE_END = /[，,、：:]/;
+const narrationOf = (s: Record<string, unknown>) => typeof s.narration === "string" ? s.narration : "";
+
+function findSequence(hay: string[], needle: string[], from: number, to: number) {
+  for (let i = Math.max(0, from); i <= Math.min(to, hay.length - needle.length); i++) if (needle.every((c, j) => hay[i + j] === c)) return i;
+  return -1;
+}
 
 /**
  * Re-slices the source text at the shot boundaries the model chose, so narration is guaranteed to equal
- * the source. Used when the model dropped, repeated or reworded text but its shot structure is still
- * usable; boundaries are mapped proportionally and snapped to nearby punctuation.
+ * the source. Each shot is located by its opening words in the source, so text the model dropped stays
+ * with the shot it belongs to instead of shifting every later shot away from its image prompt; only when
+ * a shot's opening cannot be found is its boundary estimated proportionally and snapped to punctuation.
+ * Returns `repairedShots` (1-based) for the shots whose narration changed.
  */
 export function repairNarration(raw: unknown, sourceText: string): unknown {
   const data = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const shots = Array.isArray(data.shots) ? data.shots.filter((s): s is Record<string, unknown> => !!s && typeof s === "object") : [];
   const source = Array.from(sourceText.trim());
-  const sourcePlain = plainText(sourceText).length;
-  const lengths = shots.map(s => plainText(typeof s.narration === "string" ? s.narration : "").length);
+  const plainChars = source.filter(ch => plainText(ch));
+  const sourcePlain = plainChars.length;
+  const lengths = shots.map(s => plainText(narrationOf(s)).length);
   const total = lengths.reduce((a, b) => a + b, 0);
   if (!shots.length || !sourcePlain || !total || total < sourcePlain * 0.6 || total > sourcePlain * 1.5) return raw;
-  // rawEnd[k] = raw index just after the k-th plain character; end punctuation directly after it is included.
+  // plainIndex[k] = raw index just after the (k+1)-th plain character.
   const plainIndex: number[] = [];
   source.forEach((ch, i) => { if (plainText(ch)) plainIndex.push(i + 1); });
   const punctuationAfter = (k: number) => source[plainIndex[k - 1]];
-  const cuts: number[] = [];
-  let cumulative = 0, last = 0;
-  for (let i = 0; i < shots.length - 1; i++) {
-    cumulative += lengths[i];
-    let target = Math.round(cumulative * sourcePlain / total), best = target, bestScore = Infinity;
+  const snap = (target: number, last: number) => {
+    let best = target, bestScore = Infinity;
     for (let k = Math.max(last + 1, target - 6); k <= Math.min(sourcePlain - 1, target + 6); k++) {
       const p = punctuationAfter(k), score = Math.abs(k - target) + (p && SENTENCE_END.test(p) ? 0 : p && CLAUSE_END.test(p) ? 2 : 5);
       if (score < bestScore) { best = k; bestScore = score; }
     }
-    target = Math.min(sourcePlain - 1, Math.max(best, last + 1));
-    if (target > last && target < sourcePlain) { cuts.push(target); last = target; }
+    return best;
+  };
+  const window = Math.max(12, Math.round(sourcePlain * 0.25));
+  const starts: { shot: number; at: number }[] = [{ shot: 0, at: 0 }];
+  let cumulative = 0;
+  for (let i = 1; i < shots.length; i++) {
+    cumulative += lengths[i - 1];
+    const last = starts[starts.length - 1].at, estimate = Math.round(cumulative * sourcePlain / total);
+    const own = Array.from(plainText(narrationOf(shots[i])));
+    let at = -1;
+    for (const n of [8, 5, 3]) {
+      if (own.length < n) continue;
+      at = findSequence(plainChars, own.slice(0, n), Math.max(last + 1, estimate - window), estimate + window);
+      if (at >= 0) break;
+    }
+    if (at < 0) at = snap(estimate, last);
+    // A shot whose start cannot move past the previous one is merged into it.
+    if (at > last && at < sourcePlain) starts.push({ shot: i, at });
   }
-  cuts.push(sourcePlain);
-  const kept: Record<string, unknown>[] = [];
-  let from = 0;
-  cuts.forEach((cut, i) => {
-    let end = plainIndex[cut - 1];
-    while (end < source.length && !plainText(source[end])) end++;
-    const narration = source.slice(from, end).join("").trim();
-    from = end;
-    if (narration) kept.push({ ...shots[Math.min(i, shots.length - 1)], narration });
+  const rawStart = (k: number) => { if (k === 0) return 0; let end = plainIndex[k - 1]; while (end < source.length && !plainText(source[end])) end++; return end; };
+  const kept: Record<string, unknown>[] = [], repairedShots: number[] = [];
+  starts.forEach(({ shot, at }, j) => {
+    const narration = source.slice(rawStart(at), j + 1 < starts.length ? rawStart(starts[j + 1].at) : source.length).join("").trim();
+    const merged = j + 1 < starts.length ? starts[j + 1].shot - shot > 1 : shot < shots.length - 1;
+    if (merged || plainText(narration) !== plainText(narrationOf(shots[shot]))) repairedShots.push(j + 1);
+    kept.push({ ...shots[shot], narration });
   });
-  return { ...data, shots: kept };
+  return { ...data, shots: kept, repairedShots };
 }
 
-const NUMBER_KEYWORD = /\d+(?:\.\d+)?[%％]?(?:万|亿|年|岁|天|个|倍|次|步|元|块|秒|分钟|小时)?|[一二三四五六七八九十百千万]{1,3}(?:个|年|倍|次|步|条|种|天|岁|块)/;
-const EMPHASIS_KEYWORD = /不要|千万别|千万不要|从不|绝不|永远|一定|必须|最[\u4e00-\u9fa5]{1,2}|没有|不是|其实|真相|秘密|竟然|居然|恰恰/;
+// Chinese numerals must carry real information: "三年", "两倍", "一百块" — not everyday "一个/一次".
+const NUMBER_KEYWORD = /\d+(?:\.\d+)?[%％]?(?:万|亿|年|岁|天|个|倍|次|步|元|块|秒|分钟|小时)?|(?!千万[别不要])(?:[二三四五六七八九十百千两][一二三四五六七八九十百千万]{0,2}|一[十百千万][一二三四五六七八九十]?)(?:个|年|倍|次|步|条|种|天|岁|块|元|万)/;
+const STRONG_KEYWORD = /千万别|千万不要|竟然|居然|恰恰|没有人|永远不|永远|绝不|从不|真相|秘密|后悔|最[^\s\p{P}\p{S}的了是]{1,3}/u;
+const WEAK_KEYWORD = /不要|一定|必须|其实|不是|没有/;
 
-/** Picks one impact word when the model supplied none: a number first, then emphasis/negation words. */
+/** Picks one impact word when the model supplied none: a meaningful number, then contrast words, then weaker emphasis. */
 export function fallbackKeywords(narration: string): string[] {
-  const hit = narration.match(NUMBER_KEYWORD) ?? narration.match(EMPHASIS_KEYWORD);
-  return hit && Array.from(hit[0]).length >= 2 ? [hit[0]] : [];
+  for (const pattern of [NUMBER_KEYWORD, STRONG_KEYWORD, WEAK_KEYWORD]) {
+    const hit = narration.match(pattern);
+    if (hit && Array.from(hit[0]).length >= 2) return [hit[0]];
+  }
+  return [];
 }
 
 /** Validates model output against the source; returns problems instead of throwing so callers can retry. */

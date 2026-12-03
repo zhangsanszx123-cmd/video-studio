@@ -35,7 +35,6 @@ function apply(project:Project,value:unknown):Project {
   if(Array.isArray(input.shots)){
     if(input.shots.length>40||input.shots.some(s=>!s||!Number.isInteger(s.id)||["narration","imagePrompt"].some(k=>typeof s[k]!=="string")))throw new Error("分镜数据无效。");
     next.shots=input.shots.map(normalizeShot);
-    if(next.shots.map(x=>x.narration).join("")!==project.shots.map(x=>x.narration).join(""))delete next.publish;
     if(new Set(next.shots.map(s=>s.id)).size!==next.shots.length)throw new Error("分镜编号重复。");
   }
   if(input.tasks&&typeof input.tasks==="object"&&!Array.isArray(input.tasks)){
@@ -45,10 +44,11 @@ function apply(project:Project,value:unknown):Project {
   }
   if(input.meta)next.meta=normalizeMeta(input.meta);
   if(input.render)next.render=normalizeRender(input.render);
+  if(input.covers===null)delete next.covers;else if(input.covers&&typeof input.covers==="object"){const c=input.covers as Record<string,unknown>;next.covers={...(Number.isInteger(c.shotId)?{shotId:c.shotId as number}:{}),...(typeof c.jobId==="string"&&isProjectId(c.jobId)?{jobId:c.jobId}:{})};}
   if(input.publish===null)delete next.publish;else if(input.publish&&typeof input.publish==="object")next.publish=normalizePublishCopy(input.publish);
   if(Array.isArray(input.staleImages))next.staleImages=input.staleImages.filter(n=>Number.isInteger(n)).slice(0,40);
   if(typeof input.speechStale==="boolean")next.speechStale=input.speechStale;
-  if([1,2,3].includes(Number(input.step)))next.step=Number(input.step) as Project["step"];
+  if([1,2,3,4].includes(Number(input.step)))next.step=Number(input.step) as Project["step"];
   for(const k of ["speechId","finalVideoId"] as const){if(input[k]===null||input[k]==="")delete next[k];else if(typeof input[k]==="string"&&isProjectId(input[k]))next[k]=input[k];}
   if(input.coverUrl===null||input.coverUrl==="")delete next.coverUrl;else if(typeof input.coverUrl==="string"&&/^(https:\/\/|\/api\/(assets|videos)\/)/.test(input.coverUrl))next.coverUrl=input.coverUrl;
   next.updatedAt=Date.now();return next;

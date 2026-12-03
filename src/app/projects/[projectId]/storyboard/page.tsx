@@ -28,9 +28,10 @@ export default function Storyboard() {
     if (project.shots.length && !window.confirm("重新拆分会替换当前全部分镜和画面，确定继续？")) return;
     setSplitting(true); setNotice(""); setProgress(null);
     try {
-      const data = await streamStoryboard<{ shots: Shot[]; meta: StoryMeta }>({ text: project.text, ...project.config }, setProgress);
+      const data = await streamStoryboard<{ shots: Shot[]; meta: StoryMeta; repairedShots?: number[] }>({ text: project.text, ...project.config }, setProgress);
       update({ shots: data.shots, meta: data.meta, tasks: {}, staleImages: [], speechStale: true, coverUrl: "", finalVideoId: "", step: 2 });
-      setNotice(`已拆成 ${data.shots.length} 个镜头，可逐镜修改，或直接点右侧“一键生成成片”。`);
+      const repaired = data.repairedShots?.length ? `模型旁白与原文有出入，镜头 ${data.repairedShots.join("、")} 已按原文自动修正，请检查这些镜头的画面描述是否仍然匹配。` : "";
+      setNotice(`已拆成 ${data.shots.length} 个镜头，可逐镜修改，或直接点右侧“一键生成成片”。${repaired}`);
     } catch (e) { setNotice(message(e, "拆分分镜失败。")); }
     finally { setSplitting(false); setProgress(null); }
   }

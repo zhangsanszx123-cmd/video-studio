@@ -1,5 +1,5 @@
 import { Composition, registerRoot, Still } from "remotion";
-import { Cover, FinalVideo, type CoverProps } from "./FinalVideo";
+import { Cover, coverSizes, FinalVideo, type CoverProps } from "./FinalVideo";
 import { defaultRender } from "../lib/projects";
 import type { FinalVideoProps } from "../lib/final-props";
 
@@ -11,7 +11,7 @@ function Root() {
   return <>
     <Composition id="FinalVideo" component={FinalVideo} fps={30} width={1080} height={1920} durationInFrames={90} defaultProps={finalDefaults}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.durationInFrames), ...size(props.ratio) })} />
-    <Still id="Cover" component={Cover} width={1080} height={1920} defaultProps={coverDefaults} calculateMetadata={({ props }) => size(props.ratio)} />
+    <Still id="Cover" component={Cover} width={1080} height={1920} defaultProps={coverDefaults} calculateMetadata={({ props }) => coverSizes[props.ratio] ?? size(props.ratio)} />
   </>;
 }
 registerRoot(Root);

@@ -8,7 +8,7 @@ export type VideoJob = {
   status: "queued" | "rendering" | "completed" | "failed"; progress: number; stage: string; createdAt: number; updatedAt: number;
   sourceJobIds?: string[]; hasAudio?: boolean; hasSubtitles?: boolean; subtitleFontSize?: number;
   /** "final" jobs are whole-video Remotion renders; absent for per-shot and legacy FFmpeg jobs. */
-  kind?: "final"; projectId?: string; hasCover?: boolean; hasBgm?: boolean; signature?: string;
+  kind?: "final" | "covers"; projectId?: string; hasCover?: boolean; hasBgm?: boolean; signature?: string;
 };
 const ID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 export function jobPath(id: string, extension = "json") {

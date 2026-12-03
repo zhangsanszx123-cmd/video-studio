@@ -38,11 +38,14 @@ export function FinalVideo(props: FinalVideoProps) {
   </AbsoluteFill>;
 }
 
-export type CoverProps = { src: string; coverText: string; title: string; ratio: "9:16" | "16:9" };
+export type CoverRatio = "9:16" | "16:9" | "3:4" | "4:3";
+export const coverSizes: Record<CoverRatio, { width: number; height: number }> = { "9:16": { width: 1080, height: 1920 }, "16:9": { width: 1920, height: 1080 }, "3:4": { width: 1080, height: 1440 }, "4:3": { width: 1440, height: 1080 } };
+export type CoverProps = { src: string; coverText: string; title: string; ratio: CoverRatio };
 export function Cover({ src, coverText, title }: CoverProps) {
   const { width, height } = useVideoConfig();
   const vertical = height > width;
-  const size = (vertical ? 150 : 120) * width / (vertical ? 1080 : 1920);
+  // Same size as before for 9:16/16:9; height-based for landscape so 4:3 covers keep a bold headline.
+  const size = vertical ? 150 * width / 1080 : 120 * height / 1080;
   return <AbsoluteFill style={{ backgroundColor: "#07070b" }}>
     {src && <Img src={resolveSrc(src)} style={{ width: "100%", height: "100%", objectFit: "cover", filter: "contrast(1.1) saturate(1.2)" }} />}
     <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,.05) 30%, rgba(0,0,0,.78) 100%)" }} />

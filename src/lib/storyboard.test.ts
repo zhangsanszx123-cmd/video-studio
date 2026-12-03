@@ -70,6 +70,11 @@ test("fallbackKeywords prefers numbers, then emphasis words", () => {
   assert.deepEqual(fallbackKeywords("只用了50%的力气"), ["50%"]);
   assert.deepEqual(fallbackKeywords("千万别相信这句话"), ["千万别"]);
   assert.deepEqual(fallbackKeywords("今天天气很好"), []);
+  assert.deepEqual(fallbackKeywords("一个人拼命往外显摆的"), [], "everyday 一个 is not a keyword");
+  assert.deepEqual(fallbackKeywords("其实没有人在意"), ["没有人"], "contrast words beat weak emphasis");
+  assert.deepEqual(fallbackKeywords("往往最在乎钱"), ["最在乎钱"]);
+  assert.deepEqual(fallbackKeywords("恰恰是他最缺的"), ["恰恰"]);
+  assert.deepEqual(fallbackKeywords("花了两年和一百块"), ["两年"]);
   const { result } = validateStoryboard({ shots: [shot(source, { keywords: [] })] }, source);
   assert.ok(result!.shots[0].keywords.length <= 1);
 });
@@ -80,4 +85,23 @@ test("prompt carries platform, genre and target count", () => {
   assert.match(messages[0].content, /小红书/);
   assert.match(messages[0].content, /戳心钩子/);
   assert.match(messages[1].content, /水墨/);
+});
+
+test("repairNarration keeps a dropped sentence with its own shot so later image prompts stay aligned", () => {
+  const src = "第一句话讲开头。第二句话讲原因很重要。第三句话讲方法步骤。第四句话讲结果。第五句话引导关注。";
+  const model = { shots: ["第一句话讲开头。", "第三句话讲方法步骤。", "第四句话讲结果。", "第五句话引导关注。"].map((n, i) => shot(n, { imagePrompt: "abcd"[i] })) };
+  const out = repairNarration(model, src) as { shots: { narration: string; imagePrompt: string }[]; repairedShots: number[] };
+  assert.deepEqual(out.shots.map(s => [s.imagePrompt, s.narration]), [
+    ["a", "第一句话讲开头。第二句话讲原因很重要。"], ["b", "第三句话讲方法步骤。"], ["c", "第四句话讲结果。"], ["d", "第五句话引导关注。"],
+  ]);
+  assert.deepEqual(out.repairedShots, [1]);
+  assert.deepEqual(validateStoryboard(out, src).problems, []);
+});
+
+test("repairNarration absorbs duplicated text and reports the touched shot", () => {
+  const src = "第一句话讲开头。第二句话讲原因很重要。第三句话讲方法步骤。";
+  const model = { shots: [shot("第一句话讲开头。第二句话讲原因很重要。"), shot("第二句话讲原因很重要。第三句话讲方法步骤。")] };
+  const out = repairNarration(model, src) as { shots: { narration: string }[]; repairedShots: number[] };
+  assert.equal(plainText(out.shots.map(s => s.narration).join("")), plainText(src));
+  assert.ok(out.repairedShots.length >= 1);
 });

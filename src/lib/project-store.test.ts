@@ -52,3 +52,13 @@ test("discardEmptyProject only drops untouched projects", async () => {
   assert.equal(await store.discardEmptyProject(used.id), false);
   assert.ok(existsSync(projectFile(used.id)));
 });
+
+test("editing narration keeps publish copy, and covers/step 4 are validated", async () => {
+  const p = await store.createProject({ name: "发布", text: "甲乙", shots: [{ id: 1, narration: "甲乙", imagePrompt: "x" }] });
+  const withCopy = await store.updateProject(p.id, { publish: { titles: ["标题"], description: "", hashtags: [], basis: "abc" } });
+  const edited = await store.updateProject(p.id, { shots: [{ id: 1, narration: "甲丙", imagePrompt: "x" }], publish: withCopy.publish });
+  assert.deepEqual(edited.publish?.titles, ["标题"], "copy survives narration edits; the UI flags it as outdated instead");
+  const covered = await store.updateProject(p.id, { step: 4, covers: { shotId: 1, jobId: "../../etc" } });
+  assert.equal(covered.step, 4);
+  assert.deepEqual(covered.covers, { shotId: 1 });
+});

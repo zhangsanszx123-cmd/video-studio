@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/components/project-provider";
 import ProductionRunner from "@/components/production-runner";
-import PublishCopyPanel from "@/components/publish-copy";
 import RenderSettings from "@/components/render-settings";
 import VideoPreview from "@/components/video-preview";
 import { generateSpeech, message, useImageTasks } from "@/lib/client";
@@ -19,7 +18,7 @@ function audioSeconds(url: string) {
 }
 
 export default function Export() {
-  const { project, update, locked, setLocked } = useProject(); const router = useRouter();
+  const { project, update, save, locked, setLocked } = useProject(); const router = useRouter();
   const { states } = useImageTasks(Object.values(project.tasks));
   const [speech, setSpeech] = useState<Speech | null>(null), [voicing, setVoicing] = useState(false), [notice, setNotice] = useState("");
   const speechId = project.speechStale ? undefined : project.speechId;
@@ -59,9 +58,8 @@ export default function Export() {
       <div className="export-side">
         <RenderSettings value={project.render} disabled={locked} onChange={patch => update({ render: { ...project.render, ...patch } })} />
         <ProductionRunner states={states} showResult />
-        <PublishCopyPanel />
       </div>
     </div>
-    <div className="page-actions"><button className="button ghost" disabled={locked} onClick={() => router.push(`/projects/${project.id}/storyboard`)}>上一步：分镜</button><span className="muted">成片保存在本机 .local 目录。</span></div>
+    <div className="page-actions"><button className="button ghost" disabled={locked} onClick={() => router.push(`/projects/${project.id}/storyboard`)}>上一步：分镜</button><span className="muted">成片保存在本机 .local 目录。</span><button className="button primary large" disabled={locked} onClick={async () => { try { update({ step: 4 }); await save(); router.push(`/projects/${project.id}/publish`); } catch { setNotice("保存失败，请重试。"); } }}>下一步：封面与发布文案</button></div>
   </div>;
 }

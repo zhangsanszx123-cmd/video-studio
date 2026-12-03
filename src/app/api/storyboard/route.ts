@@ -64,10 +64,11 @@ export async function POST(request: Request) {
           if (parsed) {
             const checked = validateStoryboard(parsed, text);
             problems = checked.problems;
-            if (problems.length && problems.every(p => /旁白|原文/.test(p))) {
+            if (problems.length && problems.every(p => /遗漏|重复|改写/.test(p))) {
               // Keep the model's shot structure but re-cut the real source text, instead of paying for another full rewrite.
-              const repaired = validateStoryboard(repairNarration(parsed, text), text);
-              if (!repaired.problems.length && repaired.result) { send({ type: "result", ...repaired.result, shotDensity: density, targetShots, repaired: true }); controller.close(); return; }
+              const fixed = repairNarration(parsed, text) as { repairedShots?: number[] };
+              const repaired = validateStoryboard(fixed, text);
+              if (!repaired.problems.length && repaired.result) { send({ type: "result", ...repaired.result, shotDensity: density, targetShots, repairedShots: fixed.repairedShots ?? [] }); controller.close(); return; }
             }
             if (!problems.length && checked.result) { send({ type: "result", ...checked.result, shotDensity: density, targetShots }); controller.close(); return; }
           }

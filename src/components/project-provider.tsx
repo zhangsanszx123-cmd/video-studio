@@ -54,7 +54,7 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
   const loadedId=project?.id;
   useEffect(()=>{const loaded=current.current;if(loaded&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
   useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(locked){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",before);return()=>window.removeEventListener("beforeunload",before);},[locked]);
-  async function navigate(step:number){if(locked)return;if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step===2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
+  async function navigate(step:number){if(locked)return;if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step>=2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
   async function home(){
     if(locked)return;
     try{

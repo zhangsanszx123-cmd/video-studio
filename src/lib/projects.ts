@@ -7,7 +7,7 @@ export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize
 export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
 export type Project = {
   id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
-  step:1|2|3;createdAt:number;updatedAt:number;speechId?:string;finalVideoId?:string;coverUrl?:string;
+  step:1|2|3|4;createdAt:number;updatedAt:number;speechId?:string;finalVideoId?:string;coverUrl?:string;
   meta:StoryMeta;render:RenderSettings;
   /** Shot ids whose prompt changed after the image task was created. */
   staleImages?:number[];
@@ -16,13 +16,15 @@ export type Project = {
   /** Incremented on every save; clients send it back so concurrent saves can be detected. */
   revision?:number;
   publish?:PublishCopy;
+  /** Publish-page cover choices: which shot image to use and the last cover render job. */
+  covers?:{shotId?:number;jobId?:string};
 };
 /** A project the user opened but never worked on: default name, no script, no shots, no media. */
 export function isEmptyProject(p:Pick<Project,"name"|"text"|"shots"|"speechId"|"finalVideoId">){
   return !p.text.trim()&&!p.shots.length&&!p.speechId&&!p.finalVideoId&&/^(新项目 \d+|未命名项目)$/.test(p.name.trim());
 }
 export function isProjectId(id: string){return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id);}
-export const projectSteps=[{slug:"setup",title:"文案设置"},{slug:"storyboard",title:"分镜制作"},{slug:"export",title:"合成导出"}] as const;
+export const projectSteps=[{slug:"setup",title:"文案设置"},{slug:"storyboard",title:"分镜制作"},{slug:"export",title:"合成导出"},{slug:"publish",title:"封面与发布"}] as const;
 
 const str=(v:unknown,max=2000)=>typeof v==="string"?v.slice(0,max):"";
 export function normalizeShot(value:unknown,index:number):Shot{
