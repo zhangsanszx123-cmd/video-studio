@@ -9,6 +9,7 @@ const job = readJob(process.argv[2]);
 let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
 function update(progress: number, stage: string) { job.progress = progress; job.stage = stage; writeJob(job); }
 try {
+  job.workerPid = process.pid;
   job.status = "rendering"; update(5, "正在准备封面素材");
   const { covers } = JSON.parse(readFileSync(jobPath(job.id, "props.json"), "utf8")) as { covers: Record<string, Record<string, unknown>> };
   const serveUrl = await bundle({ entryPoint: path.resolve("src/remotion/index.tsx"), publicDir: renderDirectory(job.id) });

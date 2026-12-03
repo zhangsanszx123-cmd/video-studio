@@ -11,7 +11,9 @@ export function toapisUrl(path: string) {
 }
 
 export async function providerFetch(url: string, init: RequestInit, timeoutMs = 120_000) {
-  const response = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  const response = await fetch(url, { ...init, cache: "no-store", signal });
   if (!response.ok) {
     // Do not forward upstream bodies, which can contain credentials or internal URLs.
     throw new Error(`服务商请求失败（HTTP ${response.status}），请检查密钥、服务权限和账户余额。`);

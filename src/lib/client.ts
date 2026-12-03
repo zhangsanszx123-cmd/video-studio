@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { STORYBOARD_CLIENT_TIMEOUT_MS } from "./storyboard-timeout";
 
 export async function api<T = Record<string, unknown>>(url: string, init?: RequestInit & { json?: unknown; timeout?: number }): Promise<T> {
   const { json, timeout = 120_000, ...rest } = init || {};
@@ -53,25 +54,41 @@ export const jobActive = (job?: Job | null) => !!job && ["queued", "rendering"].
 export type StoryboardProgress = { stage: string; shots: number; targetShots: number; chars?: number };
 /** Reads the NDJSON storyboard stream: progress events, then a single result or error. */
 export async function streamStoryboard<T>(body: unknown, onProgress: (p: StoryboardProgress) => void): Promise<T> {
-  const response = await fetch("/api/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(330_000) });
-  if (!response.body) throw new Error("没有收到分镜数据。");
-  if (!response.ok && !response.headers.get("content-type")?.includes("ndjson")) throw new Error((await response.json().catch(() => ({}))).error || "拆分分镜失败。");
-  const reader = response.body.getReader(), decoder = new TextDecoder();
-  let pending = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    pending += decoder.decode(value, { stream: !done });
-    const lines = pending.split("\n"); pending = done ? "" : lines.pop() || "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const event = JSON.parse(line);
-      if (event.type === "progress") onProgress(event);
-      else if (event.type === "error") throw new Error(event.error);
-      else if (event.type === "result") return event as T;
+  const signal = AbortSignal.timeout(STORYBOARD_CLIENT_TIMEOUT_MS);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    const response = await fetch("/api/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+    if (!response.body) throw new Error("没有收到分镜数据。");
+    if (!response.ok) throw new Error((await response.json()).error || "拆分分镜失败。");
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let pending = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      const lines = pending.split("\n");
+      pending = done ? "" : lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.type === "progress") onProgress(event);
+        else if (event.type === "error") throw new Error(event.error);
+        else if (event.type === "result") return event as T;
+      }
+      if (done) break;
     }
-    if (done) break;
+    throw new Error("分镜生成中断，请重试。");
+  } catch (error) {
+    if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) {
+      throw new Error("拆分分镜等待超时，请稍后重试。长文案可先用「精简」分镜密度。");
+    }
+    if (error instanceof TypeError || error instanceof SyntaxError) {
+      throw new Error("没有完整收到分镜结果，请检查连接后重试。");
+    }
+    throw error;
+  } finally {
+    if (reader) void reader.cancel().catch(() => {});
   }
-  throw new Error("分镜生成中断，请重试。");
 }
 
 export async function generateSpeech(text: string, speed = 1) {

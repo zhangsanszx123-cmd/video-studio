@@ -14,14 +14,24 @@ const OPENING_GAIN = 0.7;
 const OPENING_QUIET_FRAMES = FPS;
 const ENDING_GAIN = 0.8;
 const SPEECH_DUCK = 0.7;
+const ACCENT_GAP = 36;
+const MAX_ACCENTS = 3;
 
-export type FinalShot = { id: number; src: string; motion: Motion; shotType: ShotType; transition: TransitionKind; from: number; duration: number };
+export type FinalShot = {
+  id: number; src: string; motion: Motion; shotType: ShotType; transition: TransitionKind; from: number; duration: number;
+  /** Local frames of highlighted keywords, where the camera punches in on the beat. */
+  accents?: number[];
+  /** How the next shot enters, so this one can leave in sync (pushed out by a whip, flown through by a zoom). */
+  exit?: TransitionKind;
+};
 export type FinalVideoProps = {
   ratio: "9:16" | "16:9"; durationInFrames: number; shots: FinalShot[]; captions: KineticCaption[];
   narrationSrc?: string; bgmSrc?: string; bgmVolume: number; speech: [number, number][];
   hook: string; title: string; coverText: string; endCardFrames: number;
   captionStyle: CaptionStyle; captionSize: number; captionPosition: number; showProgress: boolean;
   sfx: SfxCue[]; sfxVolume: number;
+  /** Camera energy: 1 for 紧凑, lower for 舒缓. */
+  intensity?: number;
 };
 export type SfxCue = { name: SfxName; src: string; frame: number; gain?: number };
 
@@ -83,9 +93,22 @@ export function estimateWords(text: string, charsPerSecond = 4.5): TimedWord[] {
   return words;
 }
 
+/** Keyword beats inside a shot (local frames), spaced out and kept clear of the shot edges and transitions. */
+export function keywordAccents(beats: number[], shot: Pick<FinalShot, "from" | "duration">) {
+  const out: number[] = [];
+  for (const beat of beats) {
+    const local = beat - shot.from;
+    if (local < TRANSITION_FRAMES || local > shot.duration - 6) continue;
+    if (out.length && local - out[out.length - 1] < ACCENT_GAP) continue;
+    out.push(local);
+    if (out.length === MAX_ACCENTS) break;
+  }
+  return out;
+}
+
 export function buildFinalProps(input: {
   ratio: "9:16" | "16:9"; shots: Shot[]; meta: StoryMeta; render: RenderSettings; words: TimedWord[]; audioSeconds: number;
-  imageSrc: (shot: Shot) => string; narrationSrc?: string; bgmSrc?: string; sfxSrc?: (name: SfxName) => string;
+  imageSrc: (shot: Shot) => string; narrationSrc?: string; bgmSrc?: string; sfxSrc?: (name: SfxName) => string; pace?: "紧凑" | "标准";
 }): FinalVideoProps {
   const { ratio, shots, meta, render, words } = input;
   const spoken = Math.max(input.audioSeconds, words.at(-1)?.endTime ?? 0, 0.5);
@@ -100,6 +123,11 @@ export function buildFinalProps(input: {
   });
   const keywords = shots.flatMap(s => s.keywords);
   const captions = kineticCaptions(words, keywords, ratio === "9:16" ? 12 : 18);
+  const beats = captions.flatMap(c => c.words.filter(w => w.keywordStart).map(w => Math.ceil(w.start * FPS)));
+  finalShots.forEach((shot, i) => {
+    shot.exit = finalShots[i + 1]?.transition;
+    shot.accents = keywordAccents(beats, shot);
+  });
   const hook = render.showHook ? meta.hook.trim() : "";
   const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook, endingFrame: endCardFrames > 0 ? speechFrames : undefined, speech: captions.map(c => [c.start, c.end]), groups: { transition: render.sfxTransition, keyword: render.sfxKeyword, opening: render.sfxOpening, ending: render.sfxEnding } }) : [];
   return {
@@ -108,6 +136,7 @@ export function buildFinalProps(input: {
     narrationSrc: input.narrationSrc, bgmSrc: render.bgmId ? input.bgmSrc : undefined, bgmVolume: render.bgmVolume,
     speech: captions.map(c => [c.start, c.end]),
     hook, title: meta.title.trim(), coverText: (meta.coverText || meta.hook || meta.title).trim(),
+    intensity: input.pace === "标准" ? 0.6 : 1,
     endCardFrames, captionStyle: render.captionStyle, captionSize: render.captionSize, captionPosition: render.captionPosition, showProgress: render.showProgress,
   };
 }

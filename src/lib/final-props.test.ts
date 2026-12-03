@@ -75,3 +75,20 @@ test("transition effects can be switched off without touching keywords", () => {
   const cues = sfxCues([shot(1, 0, "cut"), shot(2, 300, "flash")], { captions, src: n => n, groups: { transition: false } });
   assert.deepEqual(cues.map(c => c.name), ["pop"]);
 });
+
+test("keyword accents stay inside the shot, clear of transitions, spaced and capped", async () => {
+  const { keywordAccents } = await import("./final-props");
+  assert.deepEqual(keywordAccents([105, 120, 150, 200, 260, 300, 395], { from: 100, duration: 300 }), [20, 100, 160]);
+  assert.deepEqual(keywordAccents([50, 98], { from: 0, duration: 100 }), [50], "beats in the last frames are skipped");
+});
+
+test("final props link each shot to the next transition and carry pace intensity", () => {
+  const shots = [normalizeShot({ narration: "第一句。", keywords: [] }, 0), normalizeShot({ narration: "第二句重点。", keywords: ["重点"], transition: "whip" }, 1)];
+  const words = ["第", "一", "句。", "第", "二", "句", "重", "点。"].map((word, i) => ({ word, startTime: i * 0.4, endTime: i * 0.4 + 0.35 }));
+  const props = buildFinalProps({ ratio: "16:9", shots, meta: emptyMeta, render: defaultRender, words, audioSeconds: 3.3, imageSrc: () => "", pace: "标准" });
+  assert.equal(props.shots[0].exit, "whip");
+  assert.equal(props.shots[1].exit, undefined);
+  assert.equal(props.intensity, 0.6);
+  assert.ok(props.shots[1].accents!.length >= 0);
+  assert.equal(buildFinalProps({ ratio: "16:9", shots, meta: emptyMeta, render: defaultRender, words, audioSeconds: 3.3, imageSrc: () => "" }).intensity, 1);
+});

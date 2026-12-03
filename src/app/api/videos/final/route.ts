@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const narration = shots.map(s => s.narration).join("").trim();
     if (speech.text !== narration) throw new Error("旁白已修改，请重新生成配音后再渲染。");
     if (normalizeSpeed(speech.speed) !== normalizeSpeed(config.speechSpeed)) throw new Error("语速已修改，请重新生成配音后再渲染。");
-    const signature = JSON.stringify({ shots, tasks: project.tasks, meta, render, ratio: config.ratio, speech: project.speechId });
+    const signature = JSON.stringify({ shots, tasks: project.tasks, meta, render, ratio: config.ratio, pace: config.pace, speech: project.speechId });
     const id = randomUUID(), directory = renderDirectory(id);
     const job: VideoJob = { id, kind: "final", projectId: project.id, signature, imageTaskId: "", shotId: 0, ratio: config.ratio, seconds: 0, motion: "final", hasAudio: true, hasSubtitles: true, status: "queued", progress: 0, stage: "等待渲染成片", createdAt: Date.now(), updatedAt: Date.now() };
     // The duplicate/limit check and the queued job record are written under one lock, so concurrent requests cannot both pass.
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
       }));
       const audioSeconds = await probeDuration(path.join(directory, "narration.mp3"));
       const words = speech.words?.length ? speech.words : wordsFromCaptions(speech.captions);
-      const video = buildFinalProps({ ratio: config.ratio, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:${sfxFiles[name] ?? `sfx-${name}.wav`}` });
+      const video = buildFinalProps({ ratio: config.ratio, pace: config.pace, shots, meta, render, words, audioSeconds, imageSrc: s => `static:${images[s.id]}`, narrationSrc: "static:narration.mp3", bgmSrc, sfxSrc: name => `static:${sfxFiles[name] ?? `sfx-${name}.wav`}` });
       const cover = { src: `static:${images[shots[0].id]}`, coverText: video.coverText, title: meta.title, ratio: config.ratio };
       await writeFile(jobPath(id, "props.json"), JSON.stringify({ video, cover }));
       await writeFile(jobPath(id, "srt"), toSrt(speech.captions));

@@ -99,7 +99,7 @@ export default function Storyboard() {
       <div className="head-actions">
         <label className="field speed-control"><span>配音语速 <output>{speed.toFixed(2)}x</output></span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={busy} onChange={e => setSpeed(Number(e.target.value))} aria-label="配音语速" /></label>
         {!!project.shots.length && <><button className="button ghost" onClick={exportShots}>导出分镜 JSON</button><button className="button secondary" disabled={busy || !missing.length} onClick={() => generate(missing)}>{missing.length ? `生成缺少的 ${missing.length} 张画面` : "画面已齐"}</button></>}
-        <button className={`button ${project.shots.length ? "ghost" : "primary large"}`} disabled={busy || !project.text.trim()} onClick={split}>{splitting ? "正在拆分，约需 1–2 分钟…" : project.shots.length ? "重新拆分" : "拆分分镜"}</button>
+        <button className={`button ${project.shots.length ? "ghost" : "primary large"}`} disabled={busy || !project.text.trim()} onClick={split}>{splitting ? "正在拆分…" : project.shots.length ? "重新拆分" : "拆分分镜"}</button>
       </div>
     </div>
     {notice && <div className="banner" role="status">{notice}</div>}

@@ -23,7 +23,7 @@ export function FinalVideo(props: FinalVideoProps) {
     {props.shots.map((shot, i) => {
       const next = props.shots[i + 1];
       const total = Math.min(durationInFrames - shot.from, shot.duration + (next && next.transition !== "cut" ? TRANSITION_FRAMES : 0));
-      return <Sequence key={shot.id} from={shot.from} durationInFrames={Math.max(1, total)} layout="none"><ShotLayer shot={shot} total={total} /></Sequence>;
+      return <Sequence key={shot.id} from={shot.from} durationInFrames={Math.max(1, total)} layout="none"><ShotLayer shot={shot} total={total} intensity={props.intensity ?? 1} /></Sequence>;
     })}
     <CutAccents shots={props.shots} />
     <Finish progressUntil={speechEnd} showProgress={props.showProgress} />
