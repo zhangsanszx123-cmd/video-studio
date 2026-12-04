@@ -1,0 +1,91 @@
+.admin-console {
+  --bg: #f4f6fb; --surface: #fff; --surface-2: #f1f3fa; --surface-3: #eef1f8;
+  --text: #18263c; --muted: #64748b; --faint: #7c8ba2; --line: #e5eaf3; --line-strong: #d8dfec;
+  --violet: #5b50cf; --pink: #5b50cf; --amber: #5145bd; --ok: #087b62; --err: #c33251;
+  --gradient: linear-gradient(110deg, #6658da, #5145bd);
+  color-scheme: light; background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px;
+}
+.console-sidebar { width: 224px; position: fixed; inset: 0 auto 0 0; background: #17253e; color: #c9d3e5; display: flex; flex-direction: column; padding: 25px 16px 16px; z-index: 30; }
+.console-brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 31px; color: white; }
+.console-brand strong { display: block; font-size: 20px; font-weight: 750; letter-spacing: 2px; }
+.console-brand small { display: block; color: #a5b6d4; font-size: 11px; letter-spacing: 1px; }
+.console-logo { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #6659d9; font-weight: 700; font-size: 20px; box-shadow: 0 0 0 5px #ffffff08; }
+.console-sidebar .console-nav-label { color: #91a1bd; font-size: 11px; padding: 0 12px 10px; }
+.console-sidebar nav { display: grid; gap: 7px; }
+.console-sidebar nav a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 10px 14px; border-radius: 8px; font-weight: 500; }
+.console-sidebar nav a:hover { background: #ffffff0c; color: white; }
+.console-sidebar nav a[aria-current] { background: #6659d9; color: white; box-shadow: 0 5px 16px #0b13252b; }
+.console-sidebar-bottom { margin-top: auto; padding-top: 40px; display: grid; gap: 20px; }
+.console-sidebar-bottom > a { display: flex; gap: 10px; align-items: center; padding: 0 12px; min-height: 44px; font-size: 12px; }
+.console-admin { display: flex; gap: 10px; align-items: center; padding: 12px; background: #ffffff09; border: 1px solid #ffffff0d; border-radius: 9px; min-width: 0; }
+.console-admin > span:last-child { min-width: 0; }
+.console-admin strong { display: block; color: white; font-size: 13px; overflow-wrap: anywhere; }
+.console-admin small { display: block; font-size: 11px; color: #a5b6d4; }
+.console-workspace { margin-left: 224px; min-height: 100vh; display: flex; flex-direction: column; }
+.console-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 65px; padding: 8px 30px; background: #fff; border-bottom: 1px solid var(--line); }
+.console-topbar > div { display: flex; align-items: center; gap: 14px; }
+.console-topbar a, .console-topbar strong { font-size: 12px; font-weight: 500; }
+.console-topbar > div:first-child a, .console-topbar > div:first-child span { color: var(--muted); }
+.console-top-actions form button { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font-size: 12px; min-height: 44px; }
+.console-main { width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px 30px; display: grid; align-content: start; gap: 18px; min-width: 0; }
+.console-footer { margin-top: auto; padding: 24px; text-align: center; font-size: 11px; color: #7b889d; }
+.console-heading { display: flex; align-items: center; gap: 12px; margin: 2px 0 5px; }
+.console-heading h1 { font-size: 21px; font-weight: 750; line-height: 1.35; }
+.console-heading p { font-size: 12px; margin-top: 3px; color: var(--muted); }
+.console-heading-icon { display: grid; place-items: center; width: 41px; height: 41px; border-radius: 11px; background: #ebe9fc; color: #5b50cf; }
+.admin-console .button { min-height: 40px; border-radius: 7px; font-size: 12px; }
+.admin-console .button.primary { box-shadow: 0 3px 8px #5145bd26; }
+.admin-console .button.ghost { border-color: var(--line-strong); background: #fff; }
+.admin-console .input { min-height: 40px; background: white; border-color: var(--line-strong); font-size: 12px; border-radius: 7px; }
+.admin-console .input:focus { outline: 2px solid #6659d940; outline-offset: 1px; }
+.console-filters { display: flex; gap: 9px; align-items: center; padding: 13px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 4px #23375002; }
+.console-filters .console-search { flex: 1; min-width: 130px; }
+.console-filters select { width: auto; max-width: 250px; }
+.console-table-panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 12px #23375004; overflow: hidden; min-width: 0; }
+.console-table-scroll { overflow-x: auto; }
+.console-table { border-collapse: collapse; width: 100%; text-align: left; min-width: 760px; font-size: 12px; }
+.console-table th { background: #f8f9fd; padding: 13px 20px; font-weight: 600; color: #62718a; border-bottom: 1px solid #edf0f6; white-space: nowrap; font-size: 11px; }
+.console-table td { padding: 17px 20px; border-bottom: 1px solid #eff2f7; vertical-align: middle; }
+.console-table tr:last-child td { border-bottom: 0; }
+.console-table tbody tr:hover { background: #fafaff; }
+.console-table .console-align-right { text-align: right; }
+.console-user-cell { display: flex; align-items: center; gap: 10px; }
+.console-user-cell strong { font-size: 12px; font-weight: 650; display: block; }
+.console-user-cell small { font-size: 11px; color: var(--muted); display: block; }
+.console-user-id { font-size: 10px; color: #7f8ca2; display: block; margin-top: 2px; }
+.console-avatar { display: grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; background: #6659d9; color: white; font-size: 13px; font-weight: 650; }
+.console-avatar.color-1 { background: #d46087; }.console-avatar.color-2 { background: #168b9b; }.console-avatar.color-3 { background: #ca8b32; }
+.console-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 550; white-space: nowrap; background: #eff1f6; color: #64748b; }
+.console-status::before { content: ""; width: 5px; height: 5px; border-radius: 100%; background: currentColor; }
+.console-status.active { background: #e8f8f2; color: #087b62; }.console-status.disabled { background: #fff0f2; color: #c33251; }
+.console-status.working { background: #eeecfd; color: #5b50cf; }
+.console-text-action { border: 0; background: none; color: #5b50cf; font-size: 12px; padding: 0; display: inline-flex; align-items: center; min-height: 36px; font-weight: 500; }
+.console-text-action:hover { color: #382c9c; text-decoration: underline; }.console-text-action.danger { color: #c33251; }
+.console-row-actions { display: flex; justify-content: end; align-items: center; gap: 18px; }
+.console-toggle { margin: 0; }.console-inline-error { max-width: 180px; color: var(--err); font-size: 11px; }
+.console-date { white-space: nowrap; color: #6a7890; font-size: 11px; }
+.console-owner-email { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.console-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; }
+.console-pagination nav { display: flex; gap: 7px; }
+.console-pagination nav a, .console-pagination nav span { padding: 5px 12px; border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; min-height: 34px; display: inline-flex; align-items: center; }
+.console-pagination nav span { color: #a3aec0; background: #fafbfe; border-color: #e8edf6; }
+.console-empty { padding: 56px 20px; text-align: center; }.console-empty h2 { font-size: 14px; margin-bottom: 7px; }.console-empty p { font-size: 12px; }
+.console-panel-title { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; }.console-panel-title h2 { font-size: 14px; }
+.admin-console .account-panel { padding: 24px; border-radius: 10px; }
+.console-profile { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }.console-profile > div { flex: 1; }.console-profile small { color: var(--muted); font-size: 11px; }
+.admin-console .admin-metrics { background: none; border: 0; border-radius: 0; padding: 0; gap: 16px; }
+.admin-console .admin-metrics > div { padding: 20px 23px; border: 1px solid var(--line); background: white; border-radius: 10px; }
+.admin-console .admin-metrics dt { font-size: 12px; }.admin-console .admin-metrics dd { font-size: 25px; margin-top: 10px; color: #25344e; }
+.admin-console .admin-metrics dd.console-small-metric { font-size: 16px; }
+.admin-console .admin-danger { color: var(--err); }.admin-console .account-success { color: var(--ok); }.admin-console .banner.is-error { background: #fff0f2; color: #b32c45; }
+.console-main > .account-heading h1 { font-size: 23px; }.console-main > .account-heading p { font-size: 12px; }
+.console-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.console-settings { max-width: 620px; }.console-settings > p { margin-top: 8px; }.console-settings .input { font-size: 14px; }
+@media (max-width: 1050px) { .console-sidebar { width: 190px; }.console-workspace { margin-left: 190px; }.console-main { padding: 22px 20px; }.console-user-id { max-width: 190px; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 700px) {
+  .console-sidebar { position: static; width: 100%; padding: 12px 14px; }.console-brand { padding: 0; }.console-brand small { display: none; }.console-brand strong { font-size: 16px; }.console-logo { width: 32px; height: 32px; font-size: 16px; }
+  .console-nav-label, .console-sidebar-bottom { display: none; }.console-sidebar nav { display: flex; gap: 4px; margin-top: 14px; overflow-x: auto; }.console-sidebar nav a { white-space: nowrap; min-height: 42px; padding: 8px 10px; gap: 6px; font-size: 12px; }.console-sidebar nav svg { width: 15px; }
+  .console-workspace { margin-left: 0; min-height: calc(100vh - 115px); }.console-topbar { padding: 6px 16px; min-height: 52px; }.console-topbar > div { gap: 8px; }.console-top-actions > a { display: none; }
+  .console-main { padding: 20px 14px; gap: 14px; }.console-filters { flex-wrap: wrap; }.console-filters .console-search { flex-basis: 100%; }.console-filters select { flex: 1; max-width: 100%; }.console-heading h1 { font-size: 20px; }
+  .console-pagination { flex-wrap: wrap; }.console-profile { gap: 10px; }.console-profile > div { flex-basis: 70%; }.console-profile small { overflow-wrap: anywhere; }
+}

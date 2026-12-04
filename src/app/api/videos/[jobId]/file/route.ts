@@ -1,8 +1,9 @@
+import { studioRoute } from "@/lib/session";
 import { readFile } from "node:fs/promises";
 import { fileRangeResponse } from "@/lib/http-range";
 import { jobPath, readJob } from "@/lib/video-jobs";
 export const runtime = "nodejs";
-export async function GET(request: Request, context: { params: Promise<{ jobId: string }> }) {
+export const GET = studioRoute(async function GET(request: Request, context: { params: Promise<{ jobId: string }> }) {
   try {
     const id = (await context.params).jobId;
     const job = readJob(id);
@@ -14,4 +15,4 @@ export async function GET(request: Request, context: { params: Promise<{ jobId: 
     const name = job.kind === "final" || job.motion === "merge" ? "full-video" : `shot-${job.shotId}`;
     return await fileRangeResponse(request, jobPath(id, "mp4"), { "Content-Type": "video/mp4", "Cache-Control": "private, max-age=3600", "Content-Disposition": `inline; filename="${name}.mp4"` });
   } catch { return new Response("视频文件不存在", { status: 404 }); }
-}
+});

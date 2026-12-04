@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "admin:create": "node --conditions react-server --import tsx scripts/create-admin.mts",
     "lint": "eslint",
     "test": "node --conditions react-server --import tsx --test \"src/**/*.test.ts\""
   },

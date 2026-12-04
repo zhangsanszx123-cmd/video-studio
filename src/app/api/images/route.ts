@@ -1,8 +1,10 @@
+import { studioRoute } from "@/lib/session";
+import { rememberImageTask } from "@/lib/assets";
 import { errorResponse, providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
 import { shotTypes } from "@/lib/contracts";
 import { styleBrief } from "@/lib/visual-styles";
 export const runtime = "nodejs";
-export async function POST(request: Request) {
+export const POST = studioRoute(async function POST(request: Request) {
   try {
     const body = await request.json();
     const scene = validText(body.prompt);
@@ -27,6 +29,7 @@ export async function POST(request: Request) {
     });
     const data = await response.json();
     if (typeof data.id !== "string") throw new Error("未收到图片任务 ID，请核对接口文档。");
+    await rememberImageTask(data.id);
     return Response.json({ id: data.id, status: data.status, progress: data.progress, message: "图片任务已提交，生成完成后会自动显示在分镜右侧。" });
   } catch (error) { return errorResponse(error); }
-}
+});

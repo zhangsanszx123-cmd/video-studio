@@ -1,10 +1,11 @@
+import { studioRoute } from "@/lib/session";
 import { genres, platforms, type Genre, type Platform } from "@/lib/contracts";
 import { errorResponse, providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
 import { normalizePublishCopy, publishCopyMessages } from "@/lib/publish-copy";
 import { parseModelJson } from "@/lib/storyboard";
 export const runtime = "nodejs";
 
-export async function POST(request: Request) {
+export const POST = studioRoute(async function POST(request: Request) {
   try {
     const body = await request.json();
     const text = validText(body.text);
@@ -22,4 +23,4 @@ export async function POST(request: Request) {
     if (!copy.titles.length) throw new Error("没有生成可用的标题，请重试。");
     return Response.json(copy, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return errorResponse(error); }
-}
+});

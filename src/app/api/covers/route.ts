@@ -1,3 +1,5 @@
+import { workspaceRoot } from "@/lib/studio-data";
+import { studioRoute } from "@/lib/session";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
@@ -7,12 +9,12 @@ import { ensureImageAsset } from "@/lib/assets";
 import { withLock } from "@/lib/lock";
 import { getProject } from "@/lib/project-store";
 import { errorResponse } from "@/lib/providers";
-import { activeJobs, jobPath, renderDirectory, writeJob, type VideoJob } from "@/lib/video-jobs";
+import { activeJobs, activeRenderCount, jobPath, renderDirectory, writeJob, type VideoJob } from "@/lib/video-jobs";
 import type { CoverProps } from "@/remotion/FinalVideo";
 export const runtime = "nodejs";
 
 /** Renders the Douyin publish covers (3:4 portrait and 4:3 landscape) from one shot image. */
-export async function POST(request: Request) {
+export const POST = studioRoute(async function POST(request: Request) {
   try {
     const { projectId } = await request.json();
     if (typeof projectId !== "string") throw new Error("缺少项目。");
@@ -29,7 +31,7 @@ export async function POST(request: Request) {
       const active = activeJobs();
       const duplicate = active.find(j => j.kind === "covers" && j.projectId === project.id && j.signature === signature);
       if (duplicate) return duplicate;
-      if (active.length >= 2) throw new Error("已有两个渲染任务在进行，请等待完成后再试。");
+      if (activeRenderCount() >= 2) throw new Error("已有两个渲染任务在进行，请等待完成后再试。");
       writeJob(job);
       return null;
     });
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
       const base = { src: `static:${image}`, coverText, title };
       const covers: Record<string, CoverProps> = { "cover-3x4": { ...base, ratio: "3:4" }, "cover-4x3": { ...base, ratio: "4:3" } };
       await writeFile(jobPath(id, "props.json"), JSON.stringify({ covers }));
-      const child = spawn(process.execPath, ["--import", pathToFileURL(path.resolve("scripts/hide-child-windows.mjs")).href, "--import", "tsx", path.resolve("scripts/render-covers.mts"), id], { cwd: process.cwd(), env: process.env, detached: true, windowsHide: true, stdio: "ignore" });
+      const child = spawn(process.execPath, ["--import", pathToFileURL(path.resolve("scripts/hide-child-windows.mjs")).href, "--import", "tsx", path.resolve("scripts/render-covers.mts"), id], { cwd: process.cwd(), env: { ...process.env, VIDEO_STUDIO_DATA_DIR: workspaceRoot() }, detached: true, windowsHide: true, stdio: "ignore" });
       child.on("error", () => { job.status = "failed"; job.stage = "无法启动渲染进程，请检查 Node.js 和 tsx。"; writeJob(job); rm(directory, { recursive: true, force: true }).catch(() => {}); });
       child.unref();
       return Response.json(job, { status: 202 });
@@ -52,4 +54,4 @@ export async function POST(request: Request) {
       throw error;
     }
   } catch (error) { return errorResponse(error); }
-}
+});

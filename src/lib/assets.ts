@@ -1,8 +1,9 @@
 // Shared by Next route handlers and standalone render scripts, so no "server-only" import here.
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { workspaceRoot } from "./studio-data";
 
-export const assetDirectory = path.join(process.cwd(), ".local", "assets");
+export const assetDirectory = () => path.join(workspaceRoot(), "assets");
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const extensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 export const assetTypes: Record<string, string> = Object.fromEntries(Object.entries(extensions).map(([type, ext]) => [ext, type]));
@@ -14,9 +15,9 @@ export function validTaskId(taskId: string) {
 
 export async function findImageAsset(taskId: string) {
   validTaskId(taskId);
-  const files = await readdir(assetDirectory).catch(() => [] as string[]);
+  const files = await readdir(assetDirectory()).catch(() => [] as string[]);
   const name = files.find(f => f.startsWith(`${taskId}.`) && f.slice(taskId.length + 1) in assetTypes);
-  return name ? path.join(assetDirectory, name) : undefined;
+  return name ? path.join(assetDirectory(), name) : undefined;
 }
 
 export function allowedImageUrl(raw: string) {
@@ -42,15 +43,25 @@ export async function cacheImageAsset(taskId: string, remoteUrl: string) {
     if (size > MAX_IMAGE_BYTES) { await reader.cancel(); throw new Error("分镜图不能超过20MB。"); }
     pieces.push(Buffer.from(value));
   }
-  await mkdir(assetDirectory, { recursive: true });
-  const target = path.join(assetDirectory, `${taskId}.${extensions[type]}`);
+  await mkdir(assetDirectory(), { recursive: true });
+  const target = path.join(assetDirectory(), `${taskId}.${extensions[type]}`);
   await writeFile(`${target}.tmp`, Buffer.concat(pieces));
   await rename(`${target}.tmp`, target);
   return target;
 }
 
 type ProviderTask = { status?: string; progress?: number; result?: { data?: { url?: string }[] } };
+function imageTaskMarker(taskId: string) {
+  return path.join(workspaceRoot(), "image-tasks", validTaskId(taskId));
+}
+
+export async function rememberImageTask(taskId: string) {
+  await mkdir(path.join(workspaceRoot(), "image-tasks"), { recursive: true });
+  await writeFile(imageTaskMarker(taskId), "");
+}
+
 export async function queryImageTask(taskId: string): Promise<ProviderTask> {
+  await access(imageTaskMarker(taskId)).catch(() => { throw new Error("图片任务不存在，请重新生成。"); });
   const key = process.env.TOAPIS_API_KEY?.trim();
   if (!key) throw new Error("请在 .env.local 中配置 TOAPIS_API_KEY");
   const base = (process.env.TOAPIS_BASE_URL || "https://toapis.cn/v1").replace(/\/$/, "");

@@ -1,3 +1,4 @@
+import { studioRoute } from "@/lib/session";
 import { errorResponse, providerFetch, requiredEnv, validText } from "@/lib/providers";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -5,7 +6,7 @@ import { speechDirectory, speechPath } from "@/lib/speech-assets";
 import { normalizeSpeed } from "@/lib/script-check";
 import { makeCaptions, toSrt, type TimedWord } from "@/lib/subtitles";
 export const runtime = "nodejs";
-export async function POST(request: Request) {
+export const POST = studioRoute(async function POST(request: Request) {
   try {
     const input = await request.json();
     const text = validText(input.text);
@@ -47,8 +48,8 @@ export async function POST(request: Request) {
     const captions = makeCaptions(words);
     if (!captions.length) throw new Error("配音接口未返回字幕时间戳，请重试，避免生成不同步字幕。");
     const id = randomUUID(), audio = Buffer.concat(chunks);
-    await mkdir(speechDirectory, { recursive: true });
+    await mkdir(speechDirectory(), { recursive: true });
     await Promise.all([writeFile(speechPath(id,"mp3"),audio),writeFile(speechPath(id,"json"),JSON.stringify({text,captions,words,speed})),writeFile(speechPath(id,"srt"),toSrt(captions))]);
     return new Response(new Uint8Array(audio), { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Id": id, "Content-Disposition": 'inline; filename="mizai.mp3"' } });
   } catch (error) { return errorResponse(error); }
-}
+});

@@ -1,8 +1,9 @@
+import { studioRoute } from "@/lib/session";
 import { errorResponse } from "@/lib/providers";
 import { cacheImageAsset, findImageAsset, queryImageTask, validTaskId } from "@/lib/assets";
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, context: { params: Promise<{ taskId: string }> }) {
+export const GET = studioRoute(async function GET(_request: Request, context: { params: Promise<{ taskId: string }> }) {
   try {
     const taskId = validTaskId((await context.params).taskId);
     const local = `/api/assets/${encodeURIComponent(taskId)}`;
@@ -15,4 +16,4 @@ export async function GET(_request: Request, context: { params: Promise<{ taskId
       error: data.status === "failed" ? "图片生成失败，请检查服务商任务记录后重试。" : undefined,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return errorResponse(error); }
-}
+});

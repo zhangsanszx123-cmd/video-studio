@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { POST } from "../app/api/storyboard/route";
+import { storyboardResponse } from "./storyboard-response";
 import { streamStoryboard } from "./client";
 import { STORYBOARD_IDLE_MS } from "./storyboard-timeout";
 
@@ -21,7 +21,7 @@ test("an active storyboard stream survives the old cutoff and finishes on DONE w
     return new Response(source, { headers: { "Content-Type": "text/event-stream" } });
   });
 
-  const result = await POST(new Request("http://localhost/api/storyboard", { method: "POST", body: JSON.stringify({ text }) }));
+  const result = await storyboardResponse(new Request("http://localhost/api/storyboard", { method: "POST", body: JSON.stringify({ text }) }));
   const response = result.body!.getReader();
   await response.read();
   t.mock.timers.tick(STORYBOARD_IDLE_MS - 60_000);

@@ -2,18 +2,20 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { workspaceRoot } from "./studio-data";
 import { defaultConfig, defaultRender, emptyMeta, isEmptyProject, isProjectId, normalizeConfig, normalizeMeta, normalizeProject, normalizeRender, normalizeShot, type Project } from "./projects";
 import { normalizePublishCopy } from "./publish-copy";
 import { withLock } from "./lock";
 import { normalizeVisualStyle } from "./visual-styles";
-const directory=path.join(process.env.VIDEO_STUDIO_DATA_DIR||path.join(process.cwd(),".local"),"projects");
-function file(id:string){if(!isProjectId(id))throw new Error("项目ID无效。");return path.join(directory,`${id}.json`);}
+const directory=()=>path.join(workspaceRoot(),"projects");
+function file(id:string){if(!isProjectId(id))throw new Error("项目ID无效。");return path.join(directory(),`${id}.json`);}
 export async function getProject(id:string):Promise<Project>{const p=normalizeProject(JSON.parse(await readFile(file(id),"utf8")));p.config.style=normalizeVisualStyle(p.config.style);return p;}
-async function write(project:Project){await mkdir(directory,{recursive:true});const target=file(project.id);const temporary=`${target}.${randomUUID()}.tmp`;await writeFile(temporary,JSON.stringify(project));await rename(temporary,target);return project;}
+async function write(project:Project){await mkdir(directory(),{recursive:true});const target=file(project.id);const temporary=`${target}.${randomUUID()}.tmp`;await writeFile(temporary,JSON.stringify(project));await rename(temporary,target);return project;}
 const EMPTY_GRACE_MS=10*60_000;
-export async function listProjects(){
-  await mkdir(directory,{recursive:true});const files=await readdir(directory);
+export async function listProjects({ purgeAbandoned = true } = {}){
+  const files=await readdir(directory()).catch(error=>{if(error.code==="ENOENT")return [];throw error;});
   const projects=(await Promise.all(files.filter(f=>isProjectId(f.replace(/\.json$/,""))).map(async f=>{try{return await getProject(f.slice(0,-5));}catch{return null;}}))).filter((p):p is Project=>!!p);
+  if(!purgeAbandoned)return projects.sort((a,b)=>b.updatedAt-a.updatedAt);
   // Projects created and abandoned without any content (e.g. tab closed) are purged once they go stale;
   // the grace period protects a project that is still open in another tab.
   const abandoned=projects.filter(p=>isEmptyProject(p)&&Date.now()-p.updatedAt>EMPTY_GRACE_MS);
@@ -54,7 +56,7 @@ function apply(project:Project,value:unknown):Project {
   next.updatedAt=Date.now();return next;
 }
 // Deleting is permanent: the project file is removed, with no recycle bin and no log. Rendered videos, images and audio are never touched.
-export async function deleteProject(id:string){await unlink(file(id));}
+export function deleteProject(id:string){return withLock(`project:${id}`,()=>unlink(file(id)));}
 export async function discardEmptyProject(id:string){
   const project=await getProject(id);
   if(!isEmptyProject(project))return false;
