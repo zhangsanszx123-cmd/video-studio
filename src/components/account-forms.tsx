@@ -14,7 +14,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" | "admin-login" 
   const [state, action, pending] = useActionState(authenticate.bind(null, mode), {});
   const register = mode === "register";
   return <form className="account-form" action={action}>
-    {register && <label>昵称<input className="input" name="name" autoComplete="nickname" maxLength={40} required /></label>}
     <label>邮箱<input className="input" name="email" type="email" autoComplete="username" maxLength={254} required /></label>
     <label>密码<input className="input" name="password" type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 12 : undefined} maxLength={128} required aria-describedby={register ? "password-hint" : undefined} /></label>
     {register && <p className="account-help" id="password-hint">使用 12 到 128 个字符。</p>}
@@ -52,7 +51,7 @@ export function PasswordForm({ admin = false }: { admin?: boolean }) {
 
 export function AdminUserForm({ user }: { user: Pick<Account, "id" | "disabled" | "email"> }) {
   const [state, action, pending] = useActionState(saveUser.bind(null, user.id), {});
-  return <form className="account-user-form" action={action} aria-label={`管理 ${user.email}`}>
+  return <form className="account-user-form" action={action} aria-label={`管理用户 ${user.email || user.id}`}>
     <label>状态<select className="input" name="status" defaultValue={user.disabled ? "disabled" : "active"}>
       <option value="active">启用</option><option value="disabled">停用</option>
     </select></label>

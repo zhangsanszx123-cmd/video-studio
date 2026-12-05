@@ -16,7 +16,7 @@ export default async function UserDetails({ params }: { params: Promise<{ userId
     <Link className="console-text-action" href="/admin/users">返回注册用户</Link>
     <section className="account-panel console-profile">
       <span className="console-avatar">{user.name.slice(0, 1).toUpperCase()}</span>
-      <div><h2>{user.name}</h2><p>{user.email}</p><small>ID {user.id}</small></div>
+      <div><h2>{user.name}</h2><p>{user.authProvider === "douyin" ? `抖音授权用户 · ${user.douyinNickname || user.name}` : user.email}</p><small>ID {user.id}</small></div>
       <span className={`console-status ${user.disabled ? "disabled" : "active"}`}>{user.disabled ? "已禁用" : "已启用"}</span><AdminUserToggle id={user.id} disabled={user.disabled} />
     </section>
     <dl className="admin-metrics"><div><dt>注册时间</dt><dd className="console-small-metric">{adminDate.format(user.createdAt)}</dd></div><div><dt>项目总数</dt><dd>{projects.length}</dd></div><div><dt>已成片项目</dt><dd>{projects.filter(({ project }) => project.finalVideoId).length}</dd></div></dl>

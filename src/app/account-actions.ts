@@ -41,7 +41,7 @@ export async function authenticate(mode: "login" | "register" | "admin-login", _
     allowAttempt(`email:${realm}:${email}`, 8);
     const previous = await sessionToken(realm);
     const token = registering
-      ? await registerAccount({ email, password, name: field(form, "name") }, previous)
+      ? await registerAccount({ email, password }, previous)
       : await loginAccount(email, password, previous, realm);
     await setSession(token, realm);
   } catch (error) {

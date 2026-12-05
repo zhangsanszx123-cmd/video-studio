@@ -28,7 +28,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     </header>
     <div className="member-layout">
       <aside className="member-sidebar">
-        <div className="member-sidebar-user"><span className={`member-avatar avatar-${avatarColor}`}>{user.name.slice(0, 1).toUpperCase()}</span><strong>{user.name}</strong><span>{user.email}</span></div>
+        <div className="member-sidebar-user"><span className={`member-avatar avatar-${avatarColor}`}>{user.name.slice(0, 1).toUpperCase()}</span><strong>{user.name}</strong><span>{user.authProvider === "douyin" ? "抖音账号" : user.email}</span></div>
         <nav aria-label="个人中心">
           {navigation.map(([key, label]) => <Link key={key} href={`/account?tab=${key}`} aria-current={tab === key ? "page" : undefined}><MemberIcon name={key} />{label}</Link>)}
           <Link href="/"><MemberIcon name="projects" />我的项目</Link>
@@ -60,20 +60,20 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </section>
           <div className="member-bottom-grid">
             <section className="member-panel member-shortcut"><MemberIcon name="profile" /><div><h2>让创作空间更有你的样子</h2><p>更新昵称、简介和头像配色。</p></div><Link href="/account?tab=profile" className="button ghost">编辑资料</Link></section>
-            <section className="member-panel member-shortcut"><MemberIcon name="security" /><div><h2>账号与安全</h2><p>查看登录邮箱，管理账号密码。</p></div><Link href="/account?tab=security" className="button ghost">管理账号</Link></section>
+            <section className="member-panel member-shortcut"><MemberIcon name="security" /><div><h2>账号与安全</h2><p>{user.authProvider === "douyin" ? "查看抖音登录绑定与当前会话。" : "查看登录邮箱，管理账号密码。"}</p></div><Link href="/account?tab=security" className="button ghost">管理账号</Link></section>
           </div>
         </>}
         {tab === "profile" && <>
           <div className="member-page-heading"><h1>个人资料</h1><p>更新你在映刻里的创作者名片。</p></div>
           <section className="member-panel member-profile-editor">
-            <div className="member-profile-banner"><span className={`member-avatar avatar-${avatarColor}`}>{user.name.slice(0, 1).toUpperCase()}</span><div><h2>{user.name}</h2><p>{user.email}</p></div></div>
+            <div className="member-profile-banner"><span className={`member-avatar avatar-${avatarColor}`}>{user.name.slice(0, 1).toUpperCase()}</span><div><h2>{user.name}</h2><p>{user.authProvider === "douyin" ? `抖音昵称：${user.douyinNickname || user.name}` : user.email}</p></div></div>
             <ProfileForm key={user.id} name={user.name} bio={user.bio} avatarColor={avatarColor} />
           </section>
         </>}
         {tab === "security" && <>
-          <div className="member-page-heading"><h1>账号安全</h1><p>管理登录信息与密码，保护你的创作资料。</p></div>
-          <section className="member-panel member-account-info"><h2>登录信息</h2><dl><div><dt>登录邮箱</dt><dd>{user.email}</dd></div><div><dt>注册时间</dt><dd>{dateFormat.format(user.createdAt)}</dd></div><div><dt>用户 ID</dt><dd>{user.id}</dd></div></dl></section>
-          <section className="member-panel member-password"><h2>修改密码</h2><p>更新成功后，其他设备需要重新登录。</p><PasswordForm key={user.id} /></section>
+          <div className="member-page-heading"><h1>账号安全</h1><p>管理登录方式与当前会话，保护你的创作资料。</p></div>
+          <section className="member-panel member-account-info"><h2>登录信息</h2><dl><div><dt>登录方式</dt><dd>{user.authProvider === "douyin" ? "抖音授权登录" : "邮箱与密码"}</dd></div>{user.authProvider !== "douyin" && <div><dt>登录邮箱</dt><dd>{user.email}</dd></div>}<div><dt>注册时间</dt><dd>{dateFormat.format(user.createdAt)}</dd></div><div><dt>用户 ID</dt><dd>{user.id}</dd></div></dl></section>
+          {user.authProvider !== "douyin" && <section className="member-panel member-password"><h2>修改密码</h2><p>更新成功后，其他设备需要重新登录。</p><PasswordForm key={user.id} /></section>}
           <section className="member-panel member-session"><div><h2>当前登录</h2><p>在这台设备上退出映刻账号。</p></div><form action={signOut}><button className="button ghost">退出登录</button></form></section>
         </>}
       </main>

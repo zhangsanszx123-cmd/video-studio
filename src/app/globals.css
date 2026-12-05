@@ -26,6 +26,21 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 var(
 .account-auth { width: min(100% - 32px, 440px); justify-items: stretch; }
 .account-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: clamp(20px, 4vw, 32px); min-width: 0; }
 .account-auth .account-panel { border-top: 3px solid var(--pink); }
+.douyin-auth-panel { position: relative; overflow: hidden; }
+.douyin-auth-panel::after { content: ""; position: absolute; width: 180px; height: 180px; top: -112px; right: -90px; border-radius: 50%; border: 18px solid rgba(37, 244, 238, .12); box-shadow: -22px 22px 0 rgba(254, 44, 85, .1); pointer-events: none; }
+.douyin-auth-heading { position: relative; z-index: 1; }
+.douyin-auth-kicker { display: inline-flex; margin-bottom: 18px; padding: 4px 10px; border-radius: 999px; background: #252833; color: #c9cdd8; font-size: 12px; font-weight: 700; }
+.douyin-auth-heading h1 { max-width: 330px; font-size: clamp(28px, 7vw, 38px); letter-spacing: -.04em; }
+.douyin-auth-heading p { margin-top: 12px; max-width: 340px; }
+.douyin-login { display: grid; gap: 16px; margin-top: 30px; }
+.douyin-login-button { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 54px; padding: 11px 20px; border: 1px solid #fff; border-radius: 10px; background: #fff; color: #111218; font-size: 16px; font-weight: 800; box-shadow: -4px 4px 0 #25f4ee, 4px -4px 0 #fe2c55; transition: transform var(--fast), box-shadow var(--fast); }
+.douyin-login-button:hover { transform: translateY(-1px); box-shadow: -6px 6px 0 #25f4ee, 6px -6px 0 #fe2c55; }
+.douyin-login-button:active { transform: translateY(1px); }
+.douyin-login-button svg { width: 25px; height: 25px; fill: currentColor; }
+.douyin-login-note { font-size: 13px; line-height: 1.75; }
+.douyin-login-trust { display: flex; flex-wrap: wrap; gap: 8px 16px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; }
+.douyin-login-trust span { display: inline-flex; align-items: center; gap: 6px; }
+.douyin-login-trust span::before { content: "✓"; color: var(--ok); font-weight: 800; }
 .account-main h1 + p { margin-top: 8px; overflow-wrap: anywhere; }
 .account-form { display: grid; gap: 14px; margin-top: 20px; }
 .account-form label, .account-user-form label { display: grid; gap: 5px; min-width: 0; font-weight: 600; }

@@ -15,8 +15,13 @@ export type Account = {
   createdAt: number;
   bio?: string;
   avatarColor?: string;
+  authProvider?: "password" | "douyin";
+  douyinOpenId?: string;
+  douyinUnionId?: string;
+  douyinNickname?: string;
+  douyinAvatar?: string;
 };
-type User = Account & { passwordHash: string };
+type User = Account & { passwordHash?: string };
 type Session = { userId: string; expiresAt: number };
 type Accounts = { users: User[]; sessions: Record<string, Session> };
 export type AccountRealm = "user" | "admin";
@@ -55,8 +60,8 @@ function changeAccounts<T>(change: (data: Accounts) => T, realm: AccountRealm = 
 }
 
 function publicAccount(user: User): Account {
-  const { id, email, name, disabled, legacyWorkspace, createdAt, bio, avatarColor } = user;
-  return { id, email, name, disabled, legacyWorkspace, createdAt, bio, avatarColor };
+  const { id, email, name, disabled, legacyWorkspace, createdAt, bio, avatarColor, authProvider, douyinOpenId, douyinUnionId, douyinNickname, douyinAvatar } = user;
+  return { id, email, name, disabled, legacyWorkspace, createdAt, bio, avatarColor, authProvider, douyinOpenId, douyinUnionId, douyinNickname, douyinAvatar };
 }
 
 function digest(value: string) {
@@ -114,11 +119,68 @@ async function newAccount(input: Credentials): Promise<User> {
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AccountError("请输入有效的邮箱地址。");
   validatePassword(input.password);
   const passwordHash = await hashPassword(input.password);
-  return { id: randomUUID(), email, name, legacyWorkspace: false, disabled: false, createdAt: Date.now(), passwordHash };
+  return { id: randomUUID(), email, name, legacyWorkspace: false, disabled: false, createdAt: Date.now(), passwordHash, authProvider: "password" };
 }
 
-export async function registerAccount(input: Credentials, previous?: string) {
-  const user = await newAccount(input);
+export type DouyinProfile = {
+  openId: string;
+  unionId?: string;
+  nickname: string;
+  avatar?: string;
+};
+
+export async function loginDouyinAccount(profile: DouyinProfile, previous?: string) {
+  const openId = profile.openId.trim();
+  if (!openId || openId.length > 128) throw new AccountError("抖音账号标识无效，请重新授权。");
+  const nickname = validName(profile.nickname || "抖音用户");
+  return changeAccounts(data => {
+    let user = data.users.find(item => item.douyinOpenId === openId);
+    if (user?.disabled) throw new AccountError("该账号已停用，请联系管理员。");
+    if (!user) {
+      user = {
+        id: randomUUID(),
+        email: "",
+        name: nickname,
+        disabled: false,
+        legacyWorkspace: false,
+        createdAt: Date.now(),
+        authProvider: "douyin",
+        douyinOpenId: openId,
+      };
+      data.users.push(user);
+    }
+    user.authProvider = "douyin";
+    user.douyinOpenId = openId;
+    user.douyinUnionId = profile.unionId?.slice(0, 128);
+    user.douyinNickname = nickname;
+    user.douyinAvatar = profile.avatar?.slice(0, 2048);
+    return addSession(data, user.id, previous);
+  });
+}
+
+export async function linkDouyinAccount(id: string, profile: DouyinProfile, previous?: string) {
+  const openId = profile.openId.trim();
+  if (!openId || openId.length > 128) throw new AccountError("抖音账号标识无效，请重新授权。");
+  const nickname = validName(profile.nickname || "抖音用户");
+  return changeAccounts(data => {
+    if (data.users.some(item => item.id !== id && item.douyinOpenId === openId)) {
+      throw new AccountError("该抖音账号已绑定其他映刻用户。");
+    }
+    const user = data.users.find(item => item.id === id && !item.disabled);
+    if (!user) throw new AccountError("当前登录已失效，请重新登录。");
+    user.authProvider = "douyin";
+    user.douyinOpenId = openId;
+    user.douyinUnionId = profile.unionId?.slice(0, 128);
+    user.douyinNickname = nickname;
+    user.douyinAvatar = profile.avatar?.slice(0, 2048);
+    delete user.passwordHash;
+    invalidateSessions(data, id);
+    return addSession(data, id, previous);
+  });
+}
+
+export async function registerAccount(input: Omit<Credentials, "name"> & { name?: string }, previous?: string) {
+  const user = await newAccount({ ...input, name: input.name?.trim() || `创作者${randomBytes(3).toString("hex")}` });
   return changeAccounts(data => {
     if (data.users.some(account => account.email === user.email)) throw new AccountError("该邮箱已注册，请直接登录。");
     data.users.push(user);

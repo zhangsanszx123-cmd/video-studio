@@ -15,7 +15,7 @@ test("accounts keep legacy data and private workspaces isolated, including provi
   process.env.VIDEO_STUDIO_DATA_DIR = root;
   process.env.TOAPIS_API_KEY = "offline-test";
   const password = "some long test password";
-  const register = (email: string) => registerAccount({ email, name: email, password });
+  const register = (email: string) => registerAccount({ email, password });
   const legacy = await createProject({ name: "Legacy project" });
   const memberToken = await register("Member@example.com");
   const adminPassword = "different admin password";
@@ -32,6 +32,7 @@ test("accounts keep legacy data and private workspaces isolated, including provi
   assert.equal(await accountForToken(memberToken, "admin"), null);
   await assert.rejects(() => loginAccount(member.email, password, undefined, "admin"));
   assert.equal(member.email, "member@example.com");
+  assert.match(member.name, /^创作者[0-9a-f]{6}$/);
   assert.equal(member.bio, undefined);
   await renameAccount(member.id, "Creator", { bio: "  My creative studio  ", avatarColor: "blue" });
   const profile = await accountForToken(memberToken);
