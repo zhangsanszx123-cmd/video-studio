@@ -20,7 +20,7 @@ import { toSrt } from "@/lib/subtitles";
 import { wordsFromCaptions } from "@/lib/timeline";
 import { activeJobs, activeRenderCount, jobPath, renderDirectory, writeJob, type VideoJob } from "@/lib/video-jobs";
 export const runtime = "nodejs";
-const MAX_RENDERS = 2;
+const MAX_RENDERS = Math.max(1, Math.min(2, Number(process.env.MAX_ACTIVE_RENDERS) || 2));
 
 export const POST = studioRoute(async function POST(request: Request) {
   try {

@@ -1,0 +1,14 @@
+.git
+.github
+.devin
+.next
+.local
+node_modules
+.env
+**/.env.*
+!**/.env.example
+deploy
+storage
+docs
+*.log
+*.tsbuildinfo

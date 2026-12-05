@@ -31,7 +31,7 @@ export const POST = studioRoute(async function POST(request: Request) {
       const active = activeJobs();
       const duplicate = active.find(j => j.kind === "covers" && j.projectId === project.id && j.signature === signature);
       if (duplicate) return duplicate;
-      if (activeRenderCount() >= 2) throw new Error("已有两个渲染任务在进行，请等待完成后再试。");
+      if (activeRenderCount() >= Math.max(1, Math.min(2, Number(process.env.MAX_ACTIVE_RENDERS) || 2))) throw new Error("已有两个渲染任务在进行，请等待完成后再试。");
       writeJob(job);
       return null;
     });

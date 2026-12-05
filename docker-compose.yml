@@ -1,0 +1,36 @@
+name: video-studio
+services:
+  app:
+    image: ${APP_IMAGE:?Set a verified image}
+    restart: unless-stopped
+    init: true
+    ports: ['127.0.0.1:13005:3000']
+    env_file:
+      - path: ./deploy/runtime.env
+        format: raw
+    environment:
+      APP_URL: http://43.143.85.207:8085
+      VIDEO_STUDIO_DATA_DIR: /data
+      REMOTION_CONCURRENCY: '1'
+      MAX_ACTIVE_RENDERS: '1'
+    volumes:
+      - type: bind
+        source: ./storage/data
+        target: /data
+        bind: {create_host_path: false}
+    networks:
+      shared:
+        aliases: [video-studio-app]
+    shm_size: 512m
+    mem_limit: 2g
+    cpus: 1.5
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    stop_grace_period: 120s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+networks:
+  shared:
+    external: true
+    name: 1panel-network

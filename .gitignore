@@ -41,3 +41,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/storage/
+/deploy/runtime.env
+/deploy/releases/
+/deploy/current-image*
+/deploy/previous-image
+/deploy/.*.lock
+/dist/
+/deploy/__pycache__/

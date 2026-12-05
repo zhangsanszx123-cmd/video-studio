@@ -30,7 +30,7 @@ export async function setSession(token: string, realm: AccountRealm = "user") {
   (await cookies()).set(cookieNames[realm], token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.APP_URL ? new URL(process.env.APP_URL).protocol === "https:" : process.env.NODE_ENV === "production",
     path: realm === "admin" ? "/admin" : "/",
     maxAge: token ? sessionSeconds : 0,
   });
