@@ -65,6 +65,10 @@ npm run dev
 
 ## 环境变量
 
+### 抖音热榜
+
+`/trends` 为公开的选题热榜页面，首页和项目工作台均有入口。服务端通过 `TIKHUB_API_KEY` 调用 TikHub 的 `GET /api/v1/douyin/web/fetch_hot_search_result`，密钥只放在 `.env.local` 或部署环境中。榜单共享缓存 5 分钟，缓存保存在数据目录的 `douyin-hot-search.json`；手动刷新不会绕过缓存。接口失败时展示上次成功获取的榜单并标注状态，无历史数据时显示错误和重试入口。只在访问时更新，不后台定时调用。
+
 见 `.env.example`。ToAPIs 默认 Base URL 为 `https://toapis.cn/v1`，同一个 TOAPIS_API_KEY 供文本与图片适配器读取。豆包语音使用独立密钥。
 
 ## 待接入

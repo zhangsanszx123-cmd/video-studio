@@ -19,6 +19,10 @@ html { scroll-behavior: smooth; scroll-padding-top: 90px; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
 
 .account-nav { margin-left: auto; display: flex; flex: 0 0 auto; align-items: center; gap: clamp(12px, 3vw, 24px); }
+.hot-nav-entry { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 8px 0; color: #ffb3cd; font-size: 14px; font-weight: 700; white-space: nowrap; transition: color 140ms; }
+.hot-nav-entry svg { width: 18px; height: 18px; flex-shrink: 0; }
+.hot-nav-entry:hover { color: #ffd4e4; }
+@media (max-width: 520px) { .hot-nav-entry { min-height: 40px; padding: 7px 0; gap: 5px; font-size: 12px; } .hot-nav-entry svg { width: 15px; height: 15px; } }
 .account-nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .account-nav a:hover, .account-switch a:hover { color: var(--amber); }
 .account-main { width: min(100% - 32px, 1040px); margin: 0 auto; padding: clamp(32px, 6vw, 72px) 0; display: grid; gap: 24px; justify-items: start; }

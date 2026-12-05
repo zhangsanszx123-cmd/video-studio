@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import HotNavLink from "./hot-nav-link";
 import { useEffect,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
 import { defaultConfig,projectSteps,type Project } from "@/lib/projects";
@@ -51,6 +52,7 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
   const href=(p:Project)=>`/projects/${p.id}/${projectSteps[(p.shots.length?p.step:1)-1].slug}`;
   return <div className="app-shell home">
     <header className="app-header"><Link className="brand" href="/"><span className="brand-mark" aria-hidden>映</span><span className="brand-name">映刻</span></Link><span className="header-divider" aria-hidden/><span className="header-project">文案成片工作台</span>
+      <nav aria-label="发现选题"><HotNavLink /></nav>
       <nav className="account-nav" aria-label="账号">
         {account ? <Link href="/account">个人中心</Link>
           : <><Link href="/login">登录</Link><Link href="/register">注册</Link></>}
