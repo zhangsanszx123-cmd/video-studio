@@ -3,7 +3,7 @@ import { sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
 export const defaultConfig: StudioConfig = { ratio:"16:9",pace:"紧凑",style:"复古美漫",shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识",speechSpeed:NEW_PROJECT_SPEED };
-export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6,sfxTransition:true,sfxKeyword:true,sfxOpening:true,sfxEnding:true };
+export const defaultRender: RenderSettings = { captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6,sfxTransition:true,sfxKeyword:true,sfxOpening:true,sfxEnding:true,watermark:"" };
 export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
 export type Project = {
   id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
@@ -30,6 +30,7 @@ const str=(v:unknown,max=2000)=>typeof v==="string"?v.slice(0,max):"";
 export function normalizeShot(value:unknown,index:number):Shot{
   const s=(value&&typeof value==="object"?value:{}) as Record<string,unknown>;
   const camera=str(s.camera,200),narration=str(s.narration,10000),transitionText=str(s.transition,200);
+  const emphasis=str(s.emphasis,80).trim().replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu,"");
   const keywords=Array.isArray(s.keywords)?s.keywords.filter((k):k is string=>typeof k==="string"&&!!k.trim()).map(k=>k.trim().slice(0,20)).filter(k=>narration.includes(k)).slice(0,3):[];
   return {
     id:Number.isInteger(s.id)&&(s.id as number)>0?s.id as number:index+1,
@@ -38,6 +39,7 @@ export function normalizeShot(value:unknown,index:number):Shot{
     shotType:shotTypes.includes(s.shotType as never)?s.shotType as Shot["shotType"]:"中景",
     motion:isKey(motionOptions,s.motion)?s.motion:guessMotion(camera),
     keywords,emotion:str(s.emotion,40),
+    ...(emphasis&&Array.from(emphasis).length<=24&&narration.includes(emphasis)?{emphasis}:{}),
   };
 }
 export function normalizeConfig(value:unknown):StudioConfig{
@@ -52,11 +54,12 @@ export function normalizeRender(value:unknown):RenderSettings{
   const r={...defaultRender,...(value&&typeof value==="object"?value:{})} as RenderSettings;
   if(!isKey(captionStyles,r.captionStyle))r.captionStyle=defaultRender.captionStyle;
   if(!Number.isInteger(r.captionSize)||r.captionSize<32||r.captionSize>120)r.captionSize=defaultRender.captionSize;
-  if(!Number.isFinite(r.captionPosition)||r.captionPosition<40||r.captionPosition>90)r.captionPosition=defaultRender.captionPosition;
+  if(!Number.isFinite(r.captionPosition)||r.captionPosition<40||r.captionPosition>95)r.captionPosition=defaultRender.captionPosition;
   if(!Number.isFinite(r.bgmVolume)||r.bgmVolume<0||r.bgmVolume>1)r.bgmVolume=defaultRender.bgmVolume;
   if(!Number.isFinite(r.sfxVolume)||r.sfxVolume<0||r.sfxVolume>1)r.sfxVolume=defaultRender.sfxVolume;
   for(const k of ["showHook","showEndCard","showProgress","sfx","sfxTransition","sfxKeyword","sfxOpening","sfxEnding"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
   if(r.sfxCustom!==undefined){const custom:Partial<Record<SfxSlot,string>>={};if(r.sfxCustom&&typeof r.sfxCustom==="object")for(const slot of sfxSlots){const id=(r.sfxCustom as Record<string,unknown>)[slot];if(typeof id==="string"&&isProjectId(id))custom[slot]=id;}if(Object.keys(custom).length)r.sfxCustom=custom;else delete r.sfxCustom;}
+  r.watermark=typeof r.watermark==="string"?r.watermark.trim().slice(0,30):"";
   if(r.bgmId!==undefined&&(typeof r.bgmId!=="string"||!isProjectId(r.bgmId)))delete r.bgmId;
   return r;
 }

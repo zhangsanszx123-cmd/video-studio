@@ -4,7 +4,7 @@ export const motionOptions = { push: "快速推进", pull: "拉远揭示", left:
 export const transitionOptions = { cut: "硬切", flash: "闪白", whip: "甩镜", zoom: "缩放冲击", glitch: "故障", fade: "淡化" } as const;
 export const platforms = ["抖音", "视频号", "小红书", "B站"] as const;
 export const genres = ["知识", "情感", "故事", "带货", "观点"] as const;
-export const captionStyles = { douyin: "抖音黄字高亮", variety: "综艺描边", minimal: "极简白", cinema: "电影字幕" } as const;
+export const captionStyles = { douyin: "抖音黄字高亮", variety: "综艺描边", minimal: "极简白", cinema: "电影字幕", comic: "美漫描边", soft: "柔和白字" } as const;
 
 export type ShotType = typeof shotTypes[number];
 export type Motion = keyof typeof motionOptions;
@@ -19,6 +19,8 @@ export type Shot = {
   camera: string;
   transition: TransitionKind;
   shotType: ShotType; motion: Motion; keywords: string[]; emotion: string;
+  /** A key sentence copied from this shot's narration, shown as big centred text by styles that use it. */
+  emphasis?: string;
 };
 export type StudioConfig = {
   ratio: "9:16" | "16:9"; pace: "紧凑" | "标准"; style: string;
@@ -35,6 +37,8 @@ export type RenderSettings = {
   sfxTransition: boolean; sfxKeyword: boolean; sfxOpening: boolean; sfxEnding: boolean;
   /** User-uploaded replacements for built-in effects, keyed by slot. */
   sfxCustom?: Partial<Record<SfxSlot, string>>;
+  /** Fixed corner text such as a disclaimer; empty hides it. */
+  watermark?: string;
 };
 export type StoryMeta = { title: string; hook: string; coverText: string; visualBible: string };
 

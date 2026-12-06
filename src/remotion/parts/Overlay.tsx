@@ -27,12 +27,12 @@ function grain() {
 }
 
 /** Vignette, animated film grain and the top progress bar. */
-export function Finish({ progressUntil, showProgress }: { progressUntil: number; showProgress: boolean }) {
+export function Finish({ progressUntil, showProgress, texture = true }: { progressUntil: number; showProgress: boolean; texture?: boolean }) {
   const frame = useCurrentFrame();
   const { height } = useVideoConfig();
-  const tile = grain(), step = Math.floor(frame / 2);
+  const tile = texture ? grain() : undefined, step = Math.floor(frame / 2);
   return <AbsoluteFill style={{ pointerEvents: "none" }}>
-    <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.42) 100%)" }} />
+    {texture && <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.42) 100%)" }} />}
     {tile && <AbsoluteFill style={{ opacity: .06, mixBlendMode: "overlay", backgroundImage: `url(${tile})`, backgroundPosition: `${Math.floor(random(`gx${step}`) * 256)}px ${Math.floor(random(`gy${step}`) * 256)}px` }} />}
     {showProgress && frame < progressUntil && <div style={{ position: "absolute", top: 0, left: 0, height: Math.round(height * .004) + 4, width: `${Math.min(100, (frame / Math.max(1, progressUntil - 1)) * 100)}%`, background: "linear-gradient(90deg,#FF3D6E,#FFC93C)", boxShadow: "0 0 18px rgba(255,61,110,.8)" }} />}
   </AbsoluteFill>;

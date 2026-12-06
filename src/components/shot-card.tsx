@@ -3,15 +3,17 @@ import { useRef, useState } from "react";
 import { motionOptions, shotTypes, transitionOptions, type Motion, type Shot, type ShotType, type TransitionKind } from "@/lib/contracts";
 import { imageDone, imageFailed, type ImageState } from "@/lib/client";
 import { charsPerSecond } from "@/lib/script-check";
+import { packLooks, type Pack } from "@/lib/style-packs";
 
 type Props = {
   shot: Shot; index: number; count: number; ratio: string; image?: ImageState; hasTask: boolean; stale: boolean; submitting: boolean; disabled: boolean;
   onChange: (patch: Partial<Shot>) => void; onMove: (delta: -1 | 1) => void; onMerge: () => void; onSplit: (at: number) => void; onDelete: () => void;
   onGenerate: () => void; onPreview: () => void; onZoom: (url: string) => void;
   speed?: number;
+  pack?: Pack;
 };
 
-export default function ShotCard({ shot, index, count, ratio, image, hasTask, stale, submitting, disabled, onChange, onMove, onMerge, onSplit, onDelete, onGenerate, onPreview, onZoom, speed }: Props) {
+export default function ShotCard({ shot, index, count, ratio, image, hasTask, stale, submitting, disabled, onChange, onMove, onMerge, onSplit, onDelete, onGenerate, onPreview, onZoom, speed, pack }: Props) {
   const narration = useRef<HTMLTextAreaElement>(null);
   const [keyword, setKeyword] = useState("");
   const [keywordError, setKeywordError] = useState("");
@@ -51,8 +53,12 @@ export default function ShotCard({ shot, index, count, ratio, image, hasTask, st
       <div className="shot-controls">
         <label><span>景别</span><select className="input" value={shot.shotType} disabled={disabled} onChange={e => onChange({ shotType: e.target.value as ShotType })}>{shotTypes.map(t => <option key={t}>{t}</option>)}</select></label>
         <label><span>运镜</span><select className="input" value={shot.motion} disabled={disabled} onChange={e => onChange({ motion: e.target.value as Motion })}>{Object.entries(motionOptions).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        <label><span>进入转场</span><select className="input" value={index === 0 ? "cut" : shot.transition} disabled={disabled || index === 0} onChange={e => onChange({ transition: e.target.value as TransitionKind })}>{Object.entries(transitionOptions).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label title={pack ? "转场由所选风格统一" : undefined}><span>进入转场{pack && index > 0 ? "（由风格统一）" : ""}</span><select className="input" value={index === 0 ? "cut" : pack ? packLooks[pack].transition : shot.transition} disabled={disabled || index === 0 || !!pack} onChange={e => onChange({ transition: e.target.value as TransitionKind })}>{Object.entries(transitionOptions).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </div>
+      {pack && packLooks[pack].emphasis && <label className="field emphasis-field"><span>金句大字（屏幕中部，留空则本镜不出现）</span>
+        <input className="input" maxLength={24} value={shot.emphasis ?? ""} placeholder="从本镜旁白里摘一句原文" disabled={disabled} onChange={e => onChange({ emphasis: e.target.value })} />
+        {!!shot.emphasis?.trim() && !shot.narration.includes(shot.emphasis.trim()) && <span className="field-error" role="alert">金句必须是本镜旁白里的原文，否则成片中不会显示</span>}
+      </label>}
       <div className="keywords" aria-label="高亮关键词">
         <span className="field-caption">字幕高亮</span>
         {shot.keywords.map(k => <span className="keyword" key={k}>{k}<button type="button" aria-label={`移除关键词 ${k}`} disabled={disabled} onClick={() => onChange({ keywords: shot.keywords.filter(x => x !== k) })}>×</button></span>)}

@@ -18,4 +18,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Storyboard engine: `src/lib/storyboard.ts` (prompt + validation; narration must equal source text ignoring punctuation; one retry with feedback).
 - Final video: `src/remotion/FinalVideo.tsx` + `parts/*`, props built by `src/lib/final-props.ts` (shared by the browser Player preview and `scripts/render-final.mts`). Assets are copied into `.local/render/<jobId>` (Remotion publicDir, referenced as `static:<file>`).
+- Packaged styles: a visual style with `pack` (`src/lib/style-packs.ts`) also swaps the packaging — `buildFinalProps({style})` forces transitions/gentle camera and adds `pack`/`emphases`/`watermark`; `FinalVideo` renders `parts/Intro`, `Watermark`, `Emphasis` instead of the viral title strip/grain. Regular styles must keep identical props (tested in `style-packs.test.ts`).
+- Offline render scripts that import Remotion must run with `node --import tsx` (no `--conditions react-server`, which breaks Remotion's React import).
 - Shot timing comes from TTS word timestamps (`src/lib/timeline.ts`); legacy speech assets without `words` fall back to caption-level timing.

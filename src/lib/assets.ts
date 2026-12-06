@@ -20,9 +20,12 @@ export async function findImageAsset(taskId: string) {
   return name ? path.join(assetDirectory(), name) : undefined;
 }
 
+/** Domains ToAPIs serves finished images from (files.toapis.xyz since late 2026). */
+const IMAGE_HOSTS = ["toapis.cn", "toapis.com", "toapis.xyz"];
+
 export function allowedImageUrl(raw: string) {
   const url = new URL(raw);
-  if (url.protocol !== "https:" || !["toapis.cn", "toapis.com"].some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) throw new Error("分镜图地址不是允许的素材域名。");
+  if (url.protocol !== "https:" || !IMAGE_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) throw new Error("分镜图地址不是允许的素材域名。");
   return url;
 }
 

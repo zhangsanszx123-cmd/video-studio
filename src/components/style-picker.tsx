@@ -17,10 +17,10 @@ export default function StylePicker({value,onChange,disabled}:{value:string;onCh
   return <div className="style-picker"><label className="field-label" id="style-picker-label">画面风格</label><details ref={panel}>
     <summary aria-labelledby="style-picker-label" aria-disabled={disabled} onClick={e=>{if(disabled)e.preventDefault();}}>{selected && <Thumbnail style={selected} small/>}<span><strong>{value}</strong><small>点击选择画风</small></span><span className="style-expand" aria-hidden>⌄</span></summary>
     <div className="style-catalog"><input className="style-search" aria-label="搜索画风" type="search" placeholder="搜索画风，例如 水墨、写实、动漫" value={query} disabled={disabled} onChange={e=>setQuery(e.target.value)}/>
-      <div className="style-categories" aria-label="画风分类">{["全部","写实","动漫","国风","3D","手绘","科幻","原有画风"].map(name=><button key={name} type="button" disabled={disabled} aria-pressed={category===name} onClick={()=>setCategory(name)}>{name}</button>)}</div>
-      <div className="style-grid" aria-label="画风列表">{filtered.map(style=><button className={`style-card ${value===style.name?"selected":""}`} key={style.name} type="button" title={style.description} aria-pressed={value===style.name} disabled={disabled} onClick={()=>{onChange(style.name);if(panel.current)panel.current.open=false;}}><Thumbnail style={style}/><span>{style.name}</span>{value===style.name&&<span className="style-check" aria-hidden>✓</span>}</button>)}</div>
+      <div className="style-categories" aria-label="画风分类">{["全部","解说模板","写实","动漫","国风","3D","手绘","科幻","原有画风"].map(name=><button key={name} type="button" disabled={disabled} aria-pressed={category===name} onClick={()=>setCategory(name)}>{name}</button>)}</div>
+      <div className="style-grid" aria-label="画风列表">{filtered.map(style=><button className={`style-card ${value===style.name?"selected":""}`} key={style.name} type="button" title={style.description} aria-pressed={value===style.name} disabled={disabled} onClick={()=>{onChange(style.name);if(panel.current)panel.current.open=false;}}><Thumbnail style={style}/><span>{style.name}</span>{style.pack&&<small className="style-pack-tag">含成片包装</small>}{value===style.name&&<span className="style-check" aria-hidden>✓</span>}</button>)}</div>
       {!filtered.length&&<p className="style-empty">未找到匹配画风，试试其他关键词。</p>}
       <p className="style-reference-note">参考缩略图来自你提供的画风图，仅用于说明视觉方向，生成效果以实际出图为准。</p>
     </div>
-  </details><p className="style-selection-note">选中的画风用于后续生成。已有分镜图如需换风格，请点击“重新生成图片”。</p></div>;
+  </details><p className="style-selection-note">选中的画风用于后续生成。已有分镜图如需换风格，请点击“重新生成图片”。{selected?.pack&&"「解说模板」类画风还会套用整套成片包装（字幕、开场、水印、转场）。"}</p></div>;
 }

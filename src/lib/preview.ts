@@ -14,11 +14,13 @@ export function previewProps(project: Project, states: Record<string, ImageState
   const speech = options.speech;
   const words = speech?.words.length ? speech.words : estimateWords(shots.map(s => s.narration).join(""), charsPerSecond(project.config.speechSpeed));
   const image = (shot: Shot) => { const s = states[project.tasks[shot.id]]; return s?.status === "completed" && s.url ? s.url : ""; };
-  return buildFinalProps({
-    ratio: project.config.ratio, pace: project.config.pace, shots, meta: project.meta, words, audioSeconds: speech?.seconds || 0, imageSrc: image,
+  const props = buildFinalProps({
+    ratio: project.config.ratio, pace: project.config.pace, style: project.config.style, shots, meta: project.meta, words, audioSeconds: speech?.seconds || 0, imageSrc: image,
     render: { ...project.render, showHook: options.hook ?? project.render.showHook, showEndCard: options.endCard ?? project.render.showEndCard },
     narrationSrc: speech ? `/api/speech/${speech.id}` : undefined,
     bgmSrc: project.render.bgmId ? `/api/bgm/${project.render.bgmId}` : undefined,
     sfxSrc: name => { const id = project.render.sfxCustom?.[slotOf(name)]; return id ? `/api/sfx-custom/${id}` : `/api/sfx/${name}`; },
   });
+  // Single-shot previews skip the opening, which belongs to the start of the whole video.
+  return options.shots ? { ...props, intro: false } : props;
 }

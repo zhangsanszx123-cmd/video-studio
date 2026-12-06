@@ -8,6 +8,7 @@ import VideoPreview from "@/components/video-preview";
 import { generateSpeech, message, useImageTasks } from "@/lib/client";
 import { previewProps } from "@/lib/preview";
 import { normalizeSpeed } from "@/lib/script-check";
+import { packOf } from "@/lib/style-packs";
 import type { SpeechAsset } from "@/lib/speech-assets";
 import { wordsFromCaptions } from "@/lib/timeline";
 import type { TimedWord } from "@/lib/subtitles";
@@ -56,7 +57,7 @@ export default function Export() {
         </div>
       </section>
       <div className="export-side">
-        <RenderSettings value={project.render} disabled={locked} onChange={patch => update({ render: { ...project.render, ...patch } })} />
+        <RenderSettings value={project.render} pack={packOf(project.config.style)} disabled={locked} onChange={patch => update({ render: { ...project.render, ...patch } })} />
         <ProductionRunner states={states} showResult />
       </div>
     </div>

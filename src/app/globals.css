@@ -275,6 +275,7 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .style-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 5px 3px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; font-size: 12px; color: var(--muted); }
 .style-card:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .style-card.selected { border-color: var(--pink); background: var(--surface-2); color: var(--text); }
+.style-pack-tag { margin-top: -4px; font-size: 10px; color: var(--pink); }
 .style-check { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--pink); color: #fff; font-size: 11px; font-weight: 900; }
 .style-reference-note, .style-selection-note { font-size: 12px; color: var(--faint); margin-top: 6px; }
 .style-empty { padding: 18px; text-align: center; font-size: 13px; }
@@ -363,6 +364,8 @@ progress::-moz-progress-bar { background: var(--gradient); }
 .sample-douyin { color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; } .sample-douyin em { color: #FFE600; }
 .sample-variety { color: #FFF35C; -webkit-text-stroke: 5px #1a0b2e; paint-order: stroke fill; text-shadow: 0 3px 0 #FF2D55; } .sample-variety em { color: #fff; -webkit-text-stroke-color: #FF2D55; }
 .sample-minimal { color: #fff; font-weight: 700; text-shadow: 0 2px 10px rgba(0, 0, 0, .8); } .sample-minimal em { color: #7CF5FF; }
+.sample-comic { color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; } .sample-comic em { color: #FFE100; font-size: 1.15em; }
+.sample-soft { color: #fff; font-weight: 700; text-shadow: 0 1px 5px rgba(0, 0, 0, .9), 0 0 2px rgba(0, 0, 0, .8); }
 .sample-cinema { color: #f4f1ea; font-weight: 500; font-size: 17px; letter-spacing: .08em; background: rgba(0, 0, 0, .5); padding: 2px 10px; border-radius: 4px; } .sample-cinema em { color: #F5C76B; }
 .upload-drop { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); cursor: pointer; transition: border-color var(--fast), background var(--fast); }
 .upload-drop:hover, .upload-drop:focus-within { border-color: var(--pink); background: rgba(255, 61, 110, .05); }

@@ -20,6 +20,14 @@ function look(style: CaptionStyle, size: number): Look {
       word: {}, highlight: { color: "#F5C76B" },
       box: { background: "rgba(0,0,0,.5)", padding: `${size * .18}px ${size * .45}px`, borderRadius: size * .12 },
     };
+    case "comic": return {
+      line: { fontWeight: 800, color: "#fff", ...stroke(size * .13, "#000"), textShadow: `0 ${size * .04}px ${size * .08}px rgba(0,0,0,.45)` },
+      word: {}, highlight: { color: "#FFE100", fontSize: "1.15em" },
+    };
+    case "soft": return {
+      line: { fontWeight: 700, color: "#fff", textShadow: `0 ${size * .04}px ${size * .14}px rgba(0,0,0,.85), 0 0 ${size * .05}px rgba(0,0,0,.7)` },
+      word: {}, highlight: {},
+    };
     default: return {
       line: { fontWeight: 900, color: "#fff", ...stroke(size * .16, "#000"), textShadow: `0 ${size * .06}px ${size * .12}px rgba(0,0,0,.55)` },
       word: {}, highlight: { color: "#FFE600", fontSize: "1.14em" },
@@ -27,7 +35,7 @@ function look(style: CaptionStyle, size: number): Look {
   }
 }
 
-export function Captions({ captions, style, size, position }: { captions: KineticCaption[]; style: CaptionStyle; size: number; position: number }) {
+export function Captions({ captions, style, size, position, animated = true }: { captions: KineticCaption[]; style: CaptionStyle; size: number; position: number; animated?: boolean }) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const t = frame / fps;
@@ -37,12 +45,13 @@ export function Captions({ captions, style, size, position }: { captions: Kineti
   const px = size * (width / 1080) * (width > height ? .72 : 1);
   const l = look(style, px);
   const local = frame - Math.round(cue.start * fps);
-  const pop = spring({ frame: local, fps, config: { damping: 12, stiffness: 220, mass: .5 } });
+  // Narration styles show each line plainly, as subtitles, without the pop or per-word bounce.
+  const pop = animated ? spring({ frame: local, fps, config: { damping: 12, stiffness: 220, mass: .5 } }) : 1;
   return <AbsoluteFill style={{ pointerEvents: "none" }}>
-    <div style={{ position: "absolute", left: "6%", right: "6%", top: `${position}%`, transform: `translateY(-50%) translateY(${(1 - pop) * px * .4}px) scale(${interpolate(pop, [0, 1], [.82, 1])})`, opacity: interpolate(local, [0, 2], [0, 1], { extrapolateRight: "clamp" }), display: "flex", justifyContent: "center" }}>
+    <div style={{ position: "absolute", left: "6%", right: "6%", top: `${position}%`, transform: `translateY(-50%) translateY(${(1 - pop) * px * .4}px) scale(${interpolate(pop, [0, 1], [.82, 1])})`, opacity: animated ? interpolate(local, [0, 2], [0, 1], { extrapolateRight: "clamp" }) : 1, display: "flex", justifyContent: "center" }}>
       <div style={{ fontFamily: FONT, fontSize: px, lineHeight: 1.3, textAlign: "center", ...l.line, ...l.box }}>
         {cue.words.map((w, i) => {
-          const active = t >= w.start && t < w.end;
+          const active = animated && t >= w.start && t < w.end;
           const bump = active ? spring({ frame: frame - Math.round(w.start * fps), fps, config: { damping: 10, stiffness: 300, mass: .4 } }) : 0;
           return <span key={i} style={{ display: "inline-block", transform: `scale(${1 + (w.highlight ? .1 : .05) * Math.sin(bump * Math.PI)})`, ...l.word, ...(w.highlight ? l.highlight : {}) }}>{w.text}</span>;
         })}

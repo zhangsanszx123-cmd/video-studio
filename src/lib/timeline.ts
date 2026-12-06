@@ -53,6 +53,17 @@ export function alignShots(shots: Pick<Shot, "id" | "narration">[], words: Timed
   return shots.map((s, i) => ({ id: s.id, start: starts[i], end: i + 1 < shots.length ? starts[i + 1] : Math.max(totalSeconds, starts[i] + 0.3) }));
 }
 
+/**
+ * Time ranges of narration spans given as plain-character offsets into the whole narration, scaled the
+ * same way as alignShots so TTS text normalisation does not shift them.
+ */
+export function spanTimes(words: TimedWord[], totalChars: number, spans: { from: number; to: number }[]) {
+  const chars = charTimes(words);
+  if (!chars.length || !totalChars) return spans.map(() => null);
+  const scale = chars.length / totalChars, at = (k: number) => chars[Math.max(0, Math.min(chars.length - 1, k))];
+  return spans.map(({ from, to }) => to > from ? { start: at(Math.round(from * scale)).start, end: at(Math.round(to * scale) - 1).end } : null);
+}
+
 export type CaptionWord = { text: string; start: number; end: number; highlight: boolean; keywordStart?: boolean };
 export type KineticCaption = { start: number; end: number; words: CaptionWord[] };
 

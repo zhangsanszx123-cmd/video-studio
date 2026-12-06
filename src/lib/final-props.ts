@@ -1,7 +1,8 @@
 import type { CaptionStyle, Motion, RenderSettings, Shot, ShotType, StoryMeta, TransitionKind } from "./contracts";
 import { sfxBaseGain, type SfxName } from "./sfx";
 import type { TimedWord } from "./subtitles";
-import { alignShots, kineticCaptions, type KineticCaption } from "./timeline";
+import { alignShots, kineticCaptions, spanTimes, type KineticCaption } from "./timeline";
+import { packLooks, packOf, type Pack } from "./style-packs";
 
 export const FPS = 30;
 export const TRANSITION_FRAMES = 10;
@@ -32,7 +33,13 @@ export type FinalVideoProps = {
   sfx: SfxCue[]; sfxVolume: number;
   /** Camera energy: 1 for 紧凑, lower for 舒缓. */
   intensity?: number;
+  /** Packaged styles replace the viral packaging (title strip, grain, punch-ins) with their own. */
+  pack?: Pack; transitionFrames?: number; hookSeconds?: number;
+  watermark?: string; emphases?: EmphasisCue[];
+  /** false skips the packaged opening (single-shot previews). */
+  intro?: boolean;
 };
+export type EmphasisCue = { lines: string[]; start: number; end: number; look: number };
 export type SfxCue = { name: SfxName; src: string; frame: number; gain?: number };
 
 export type SfxGroups = { transition: boolean; keyword: boolean; opening: boolean; ending: boolean };
@@ -106,11 +113,81 @@ export function keywordAccents(beats: number[], shot: Pick<FinalShot, "from" | "
   return out;
 }
 
+const plainChars = (text: string) => Array.from(text.replace(/[\s\p{P}\p{S}]/gu, ""));
+const EMPHASIS_MIN_SECONDS = 1.8, EMPHASIS_HOLD = 0.6;
+
+/** Character offsets where a Chinese text may break without cutting a word in half. */
+function wordBreaks(text: string): number[] {
+  try {
+    const pieces = Array.from(new Intl.Segmenter("zh", { granularity: "word" }).segment(text));
+    const breaks: number[] = [];
+    let offset = 0;
+    for (const s of pieces.slice(0, -1)) { offset += Array.from(s.segment).length; breaks.push(offset); }
+    return breaks;
+  } catch { return []; }
+}
+
+/** Breaks a short Chinese title into at most two balanced lines at a word boundary. */
+export function splitTitle(text: string, perLine = 8): string[] {
+  const chars = Array.from(text);
+  if (chars.length <= perLine) return [text];
+  let best = -1, score = Infinity;
+  for (const b of wordBreaks(text)) {
+    if (b < 1 || b > chars.length - 2) continue;
+    const s = Math.abs(b - chars.length / 2);
+    if (s < score || (s === score && b > best)) { score = s; best = b; }
+  }
+  if (best < 0) best = Math.ceil(chars.length / 2);
+  return [chars.slice(0, best).join(""), chars.slice(best).join("")];
+}
+
+/** Splits a key sentence into at most two lines, preferring a break at punctuation near the middle. */
+export function emphasisLines(text: string, perLine = 11): string[] {
+  const chars = Array.from(text.replace(/[\s。！？!?；;…]+$/u, ""));
+  if (chars.length <= perLine) return [chars.join("")];
+  let best = -1, score = Infinity;
+  chars.forEach((c, i) => { if (/[，,、：:；;！？!?。]/.test(c) && i > 1 && i < chars.length - 2 && Math.abs(i + 1 - chars.length / 2) < score) { score = Math.abs(i + 1 - chars.length / 2); best = i + 1; } });
+  if (best < 0) return splitTitle(chars.join(""), perLine);
+  return [chars.slice(0, best).join("").replace(/[，,、：:；;]$/, ""), chars.slice(best).join("")];
+}
+
+/** Places each shot's key sentence on the speech timeline; overlapping ones are dropped and none covers the hook. */
+export function emphasisCues(shots: Pick<Shot, "narration" | "emphasis">[], words: TimedWord[], notBefore = 0): EmphasisCue[] {
+  const spans: { from: number; to: number; text: string }[] = [];
+  let offset = 0;
+  for (const shot of shots) {
+    const own = plainChars(shot.narration), key = plainChars(shot.emphasis || "");
+    const at = key.length ? own.join("").indexOf(key.join("")) : -1;
+    // indexOf works on UTF-16 units; convert back to a character offset.
+    if (at >= 0) { const from = offset + Array.from(own.join("").slice(0, at)).length; spans.push({ from, to: from + key.length, text: shot.emphasis! }); }
+    offset += own.length;
+  }
+  const times = spanTimes(words, offset, spans);
+  const cues: EmphasisCue[] = [];
+  spans.forEach((span, i) => {
+    const t = times[i];
+    if (!t) return;
+    const start = Math.max(t.start, notBefore), previous = cues.at(-1);
+    if (start >= t.end) return;
+    // The previous sentence makes way for the next one, unless that would cut it too short.
+    if (previous && start < previous.end + 0.1) {
+      if (start - 0.1 - previous.start < EMPHASIS_MIN_SECONDS * 0.6) return;
+      previous.end = start - 0.1;
+    }
+    cues.push({ lines: emphasisLines(span.text), start, end: Math.max(t.end + EMPHASIS_HOLD, start + EMPHASIS_MIN_SECONDS), look: cues.length % 3 });
+  });
+  return cues;
+}
+
+const GENTLE_MOTION: Partial<Record<Motion, Motion>> = { impact: "push", orbit: "push" };
+
 export function buildFinalProps(input: {
   ratio: "9:16" | "16:9"; shots: Shot[]; meta: StoryMeta; render: RenderSettings; words: TimedWord[]; audioSeconds: number;
   imageSrc: (shot: Shot) => string; narrationSrc?: string; bgmSrc?: string; sfxSrc?: (name: SfxName) => string; pace?: "紧凑" | "标准";
+  style?: string;
 }): FinalVideoProps {
   const { ratio, shots, meta, render, words } = input;
+  const pack = packOf(input.style), look = pack ? packLooks[pack] : undefined;
   const spoken = Math.max(input.audioSeconds, words.at(-1)?.endTime ?? 0, 0.5);
   const endCardFrames = render.showEndCard ? Math.round(END_CARD_SECONDS * FPS) : 0;
   const tail = render.showEndCard ? 0 : 0.4;
@@ -119,16 +196,22 @@ export function buildFinalProps(input: {
   const finalShots: FinalShot[] = shots.map((shot, i) => {
     const from = Math.round(timings[i].start * FPS);
     const end = i + 1 < shots.length ? Math.round(timings[i + 1].start * FPS) : speechFrames + endCardFrames;
-    return { id: shot.id, src: input.imageSrc(shot), motion: shot.motion, shotType: shot.shotType, transition: i === 0 ? "cut" : shot.transition, from, duration: Math.max(1, end - from) };
+    const motion = look ? GENTLE_MOTION[shot.motion] ?? shot.motion : shot.motion;
+    return { id: shot.id, src: input.imageSrc(shot), motion, shotType: shot.shotType, transition: i === 0 ? "cut" : look ? look.transition : shot.transition, from, duration: Math.max(1, end - from) };
   });
   const keywords = shots.flatMap(s => s.keywords);
   const captions = kineticCaptions(words, keywords, ratio === "9:16" ? 12 : 18);
   const beats = captions.flatMap(c => c.words.filter(w => w.keywordStart).map(w => Math.ceil(w.start * FPS)));
   finalShots.forEach((shot, i) => {
     shot.exit = finalShots[i + 1]?.transition;
-    shot.accents = keywordAccents(beats, shot);
+    shot.accents = look ? [] : keywordAccents(beats, shot);
   });
   const hook = render.showHook ? meta.hook.trim() : "";
+  const packed: Partial<FinalVideoProps> = look ? {
+    pack, transitionFrames: look.transitionFrames, hookSeconds: look.hookSeconds,
+    emphases: look.emphasis ? emphasisCues(shots, words, hook ? look.hookSeconds : 0) : [],
+  } : {};
+  const watermark = render.watermark?.trim();
   const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook, endingFrame: endCardFrames > 0 ? speechFrames : undefined, speech: captions.map(c => [c.start, c.end]), groups: { transition: render.sfxTransition, keyword: render.sfxKeyword, opening: render.sfxOpening, ending: render.sfxEnding } }) : [];
   return {
     sfx, sfxVolume: render.sfxVolume,
@@ -138,5 +221,6 @@ export function buildFinalProps(input: {
     hook, title: meta.title.trim(), coverText: (meta.coverText || meta.hook || meta.title).trim(),
     intensity: input.pace === "标准" ? 0.6 : 1,
     endCardFrames, captionStyle: render.captionStyle, captionSize: render.captionSize, captionPosition: render.captionPosition, showProgress: render.showProgress,
+    ...packed, ...(watermark ? { watermark } : {}),
   };
 }

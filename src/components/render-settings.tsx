@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import { captionStyles, type CaptionStyle, type RenderSettings as Settings } from "@/lib/contracts";
 import { defaultRender } from "@/lib/projects";
+import { renderDefaults, type Pack } from "@/lib/style-packs";
 import { sfxSlotLabels, sfxSlots, type SfxSlot } from "@/lib/sfx";
 import { message } from "@/lib/client";
 
-const samples: Record<CaptionStyle, string> = { douyin: "sample-douyin", variety: "sample-variety", minimal: "sample-minimal", cinema: "sample-cinema" };
+const samples: Record<CaptionStyle, string> = { douyin: "sample-douyin", variety: "sample-variety", minimal: "sample-minimal", cinema: "sample-cinema", comic: "sample-comic", soft: "sample-soft" };
 
-export default function RenderSettings({ value, disabled, onChange }: { value: Settings; disabled: boolean; onChange: (patch: Partial<Settings>) => void }) {
+export default function RenderSettings({ value, disabled, onChange, pack }: { value: Settings; disabled: boolean; onChange: (patch: Partial<Settings>) => void; pack?: Pack }) {
   const [bgmName, setBgmName] = useState(""), [uploading, setUploading] = useState(false), [error, setError] = useState("");
   const [slotBusy, setSlotBusy] = useState<SfxSlot | "">(""), [sfxError, setSfxError] = useState("");
   useEffect(() => {
@@ -61,7 +62,7 @@ export default function RenderSettings({ value, disabled, onChange }: { value: S
     </fieldset>
     <div className="field-grid">
       <label className="field"><span>字号 <output>{value.captionSize}</output></span><input type="range" min={40} max={110} value={value.captionSize} disabled={disabled} onChange={e => onChange({ captionSize: Number(e.target.value) })} /></label>
-      <label className="field"><span>字幕高度 <output>{value.captionPosition}%</output></span><input type="range" min={45} max={88} value={value.captionPosition} disabled={disabled} onChange={e => onChange({ captionPosition: Number(e.target.value) })} /></label>
+      <label className="field"><span>字幕高度 <output>{value.captionPosition}%</output></span><input type="range" min={45} max={94} value={value.captionPosition} disabled={disabled} onChange={e => onChange({ captionPosition: Number(e.target.value) })} /></label>
     </div>
     <fieldset className="field"><legend>背景音乐</legend>
       {value.bgmId
@@ -91,10 +92,11 @@ export default function RenderSettings({ value, disabled, onChange }: { value: S
       </>}
     </fieldset>
     <fieldset className="field toggles"><legend>包装</legend>
-      <label className="toggle"><input type="checkbox" checked={value.showHook} disabled={disabled} onChange={e => onChange({ showHook: e.target.checked })} /><span>开头钩子大字，之后收为顶部标题条</span></label>
+      <label className="toggle"><input type="checkbox" checked={value.showHook} disabled={disabled} onChange={e => onChange({ showHook: e.target.checked })} /><span>{pack ? "开场标题大字（条带揭示开场始终保留）" : "开头钩子大字，之后收为顶部标题条"}</span></label>
       <label className="toggle"><input type="checkbox" checked={value.showProgress} disabled={disabled} onChange={e => onChange({ showProgress: e.target.checked })} /><span>顶部进度条</span></label>
       <label className="toggle"><input type="checkbox" checked={value.showEndCard} disabled={disabled} onChange={e => onChange({ showEndCard: e.target.checked })} /><span>片尾关注卡（2 秒）</span></label>
+      <label className="field"><span>顶部水印 / 声明文字（留空不显示）</span><input className="input" maxLength={30} value={value.watermark ?? ""} placeholder="例如：仅代表个人观点" disabled={disabled} onChange={e => onChange({ watermark: e.target.value })} /></label>
     </fieldset>
-    <button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ ...defaultRender, bgmId: value.bgmId, sfxCustom: undefined })}>恢复默认设置</button>
+    <button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ ...defaultRender, ...renderDefaults(pack), bgmId: value.bgmId, sfxCustom: undefined })}>恢复{pack ? "本风格的" : ""}默认设置</button>
   </section>;
 }

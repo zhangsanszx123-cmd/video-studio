@@ -10,6 +10,7 @@ import type { Shot } from "@/lib/contracts";
 import type { StoryMeta } from "@/lib/contracts";
 import { plainText } from "@/lib/storyboard";
 import { previewProps } from "@/lib/preview";
+import { packOf } from "@/lib/style-packs";
 import { charsPerSecond, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
 
 export default function Storyboard() {
@@ -61,7 +62,7 @@ export default function Storyboard() {
   function move(index: number, delta: -1 | 1) { const shots = [...project.shots]; [shots[index], shots[index + delta]] = [shots[index + delta], shots[index]]; setShots(shots); }
   function merge(index: number) {
     const a = project.shots[index], b = project.shots[index + 1];
-    const merged: Shot = { ...a, narration: a.narration + b.narration, keywords: [...new Set([...a.keywords, ...b.keywords])].slice(0, 3) };
+    const merged: Shot = { ...a, narration: a.narration + b.narration, keywords: [...new Set([...a.keywords, ...b.keywords])].slice(0, 3), emphasis: a.emphasis || b.emphasis };
     const tasks = { ...project.tasks }; delete tasks[b.id];
     setShots(project.shots.flatMap((s, i) => i === index ? [merged] : i === index + 1 ? [] : [s]), { tasks, staleImages: (project.staleImages || []).filter(n => n !== b.id) });
   }
@@ -70,8 +71,9 @@ export default function Storyboard() {
     const head = shot.narration.slice(0, at), tail = shot.narration.slice(at);
     if (!head.trim() || !tail.trim()) { setNotice("把光标放在旁白中间要断开的位置，再点“拆分”。"); return; }
     const id = Math.max(...project.shots.map(s => s.id)) + 1;
-    const second: Shot = { ...shot, id, narration: tail, keywords: shot.keywords.filter(k => tail.includes(k)), transition: "cut" };
-    setShots(project.shots.flatMap((s, i) => i === index ? [{ ...shot, narration: head, keywords: shot.keywords.filter(k => head.includes(k)) }, second] : [s]));
+    const emphasisIn = (part: string) => shot.emphasis && part.includes(shot.emphasis) ? shot.emphasis : undefined;
+    const second: Shot = { ...shot, id, narration: tail, keywords: shot.keywords.filter(k => tail.includes(k)), transition: "cut", emphasis: emphasisIn(tail) };
+    setShots(project.shots.flatMap((s, i) => i === index ? [{ ...shot, narration: head, keywords: shot.keywords.filter(k => head.includes(k)), emphasis: emphasisIn(head) }, second] : [s]));
     setNotice(`已拆出新镜头 ${index + 2}，它还没有画面。`);
   }
   function remove(index: number) {
@@ -92,6 +94,7 @@ export default function Storyboard() {
   const seconds = project.shots.map(s => Math.max(1, plainText(s.narration).length / charsPerSecond(speed)));
   const total = seconds.reduce((a, b) => a + b, 0);
   const missing = shotsNeedingImages(project, states);
+  const pack = packOf(project.config.style);
 
   return <div className="page">
     <div className="page-head">
@@ -128,7 +131,7 @@ export default function Storyboard() {
         <div className="shot-list">{project.shots.map((s, i) => <ShotCard key={s.id} shot={s} index={i} count={project.shots.length} ratio={project.config.ratio}
           image={states[project.tasks[s.id]]} hasTask={!!project.tasks[s.id]} stale={!!project.staleImages?.includes(s.id)} submitting={submitting.includes(s.id)} disabled={busy}
           onChange={patch => change(s.id, patch)} onMove={d => move(i, d)} onMerge={() => merge(i)} onSplit={at => splitAt(i, at)} onDelete={() => remove(i)}
-          onGenerate={() => generate([s])} onPreview={() => setPreview(s)} onZoom={setZoom} speed={speed} />)}</div>
+          onGenerate={() => generate([s])} onPreview={() => setPreview(s)} onZoom={setZoom} speed={speed} pack={pack} />)}</div>
       </div>
       <aside className="board-side"><ProductionRunner states={states} /></aside>
     </div> : !splitting && <div className="empty-state"><h2>还没有分镜</h2><p>点“拆分分镜”，按{project.config.platform}的{project.config.genre}类爆款结构编排镜头。旁白逐字保留原文。</p></div>}

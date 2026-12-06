@@ -15,6 +15,20 @@ type Camera = { scale: number; x: number; y: number; rotate: number; rotateY: nu
  * Camera move for a still: a quick "speed ramp" move in the first frames, then a slow drift, plus
  * handheld breathing and keyword punch-ins. `f` is the local frame, `total` the layer's length.
  */
+/** Narration-style Ken Burns: one slow, even move per shot, no spring, shake or punch-ins. */
+function gentleCamera(shot: FinalShot, f: number, total: number, width: number, height: number): Camera {
+  const d = Easing.inOut(Easing.sin)(interpolate(f, [0, Math.max(1, total - 1)], [0, 1], clamp));
+  const cam: Camera = { scale: 1.1, x: 0, y: 0, rotate: 0, rotateY: 0 };
+  switch (shot.motion) {
+    case "pull": cam.scale = 1.13 - .09 * d; break;
+    case "left": cam.x = (.5 - d) * width * .06; break;
+    case "right": cam.x = (d - .5) * width * .06; break;
+    case "up": cam.y = (.5 - d) * height * .05; break;
+    default: cam.scale = 1.04 + .09 * d;
+  }
+  return cam;
+}
+
 function camera(shot: FinalShot, f: number, total: number, fps: number, width: number, height: number, intensity: number): Camera {
   const k = strength[shot.shotType], drift = smooth(interpolate(f, [0, Math.max(1, total - 1)], [0, 1], clamp));
   const ramp = spring({ frame: f, fps, config: { damping: 20, stiffness: 120, mass: .8 } }) * intensity;
@@ -56,23 +70,23 @@ type Layer = { opacity: number; scale: number; x: number; blur: number; trail: n
 const still: Layer = { opacity: 1, scale: 1, x: 0, blur: 0, trail: 0, direction: 1 };
 
 /** Entering effect over the first TRANSITION_FRAMES; the previous shot keeps playing (and exiting) underneath. */
-function entrance(shot: FinalShot, f: number, width: number, intensity: number): Layer {
-  const p = interpolate(f, [0, TRANSITION_FRAMES], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+function entrance(shot: FinalShot, f: number, width: number, intensity: number, frames: number, gentle: boolean): Layer {
+  const p = interpolate(f, [0, frames], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   switch (shot.transition) {
-    case "fade": return { ...still, opacity: p, scale: 1.06 - .06 * p };
+    case "fade": return gentle ? { ...still, opacity: interpolate(f, [0, frames], [0, 1], clamp) } : { ...still, opacity: p, scale: 1.06 - .06 * p };
     case "zoom": return { ...still, opacity: interpolate(f, [0, 3], [0, 1], clamp), scale: 1.7 - .7 * p, blur: (1 - p) * 8, trail: 1 - p, trailKind: "zoom" };
     case "whip": return { ...still, x: (1 - p) * width, blur: (1 - p) * 4, trail: 1 - p, trailKind: "side", direction: 1 };
     case "flash": return { ...still, scale: 1.18 - .18 * p };
     case "glitch": return still;
     // Hard cuts get a tiny punch-in so they land with energy rather than just switching.
-    default: return { ...still, scale: 1 + .06 * intensity * (1 - interpolate(f, [0, 6], [0, 1], { ...clamp, easing: Easing.out(Easing.quad) })) };
+    default: return gentle ? still : { ...still, scale: 1 + .06 * intensity * (1 - interpolate(f, [0, 6], [0, 1], { ...clamp, easing: Easing.out(Easing.quad) })) };
   }
 }
 
 /** Leaving effect while the next shot enters on top: whip pushes this shot out, zoom flies through it. */
-function exit(shot: FinalShot, f: number, width: number): Layer {
+function exit(shot: FinalShot, f: number, width: number, frames: number): Layer {
   if (!shot.exit || f < shot.duration) return still;
-  const p = interpolate(f - shot.duration, [0, TRANSITION_FRAMES], [0, 1], { ...clamp, easing: Easing.in(Easing.cubic) });
+  const p = interpolate(f - shot.duration, [0, frames], [0, 1], { ...clamp, easing: Easing.in(Easing.cubic) });
   switch (shot.exit) {
     case "whip": return { ...still, x: -p * width * .7, blur: p * 4, trail: p, trailKind: "side", direction: -1 };
     case "zoom": return { ...still, scale: 1 + .6 * p, blur: p * 8, trail: p, trailKind: "zoom" };
@@ -88,11 +102,11 @@ function Trail({ layer, children }: { layer: Layer; children: ReactNode }) {
   return <>{[1, 2, 3].map(i => <AbsoluteFill key={i} style={{ opacity: .22 * layer.trail / i, transform: layer.trailKind === "side" ? `translateX(${-layer.direction * i * width * .035 * layer.trail}px)` : `scale(${1 + i * .045 * layer.trail})` }}>{children}</AbsoluteFill>)}</>;
 }
 
-export function ShotLayer({ shot, total, intensity = 1 }: { shot: FinalShot; total: number; intensity?: number }) {
+export function ShotLayer({ shot, total, intensity = 1, gentle = false, transitionFrames = TRANSITION_FRAMES }: { shot: FinalShot; total: number; intensity?: number; gentle?: boolean; transitionFrames?: number }) {
   const f = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
-  const cam = camera(shot, f, total, fps, width, height, intensity);
-  const enter = entrance(shot, f, width, intensity), leave = exit(shot, f, width);
+  const cam = gentle ? gentleCamera(shot, f, total, width, height) : camera(shot, f, total, fps, width, height, intensity);
+  const enter = entrance(shot, f, width, intensity, transitionFrames, gentle), leave = exit(shot, f, width, transitionFrames);
   const glitching = shot.transition === "glitch" && f < 9;
   const vertical = height > width;
   // Zoom towards a per-shot focal point (upper third on vertical, where subjects sit), not always dead centre.
@@ -104,7 +118,7 @@ export function ShotLayer({ shot, total, intensity = 1 }: { shot: FinalShot; tot
   const frameStyle: CSSProperties = {
     opacity: enter.opacity * leave.opacity,
     transform: `translate(${enter.x + leave.x}px, 0) scale(${enter.scale * leave.scale})`,
-    filter: `${blur ? `blur(${blur.toFixed(1)}px) ` : ""}contrast(1.06) saturate(1.12)`,
+    filter: `${blur ? `blur(${blur.toFixed(1)}px) ` : ""}${gentle ? "" : "contrast(1.06) saturate(1.12)"}` || undefined,
   };
   const camStyle: CSSProperties = { transformOrigin: origin, transform: `perspective(${width * 1.4}px) translate(${cam.x}px, ${cam.y}px) rotateY(${cam.rotateY}deg) rotate(${cam.rotate}deg) scale(${cam.scale})` };
   const moving = enter.trail > leave.trail ? enter : leave;

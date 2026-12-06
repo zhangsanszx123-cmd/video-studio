@@ -3,6 +3,8 @@ import { AbsoluteFill, Img, interpolate, Sequence, useVideoConfig } from "remoti
 import { TRANSITION_FRAMES, type FinalVideoProps } from "../lib/final-props";
 import { Captions } from "./parts/Captions";
 import { CutAccents, Finish } from "./parts/Overlay";
+import { Emphasis } from "./parts/Emphasis";
+import { Intro, Watermark } from "./parts/Intro";
 import { resolveSrc, FONT, stroke } from "./parts/shared";
 import { ShotLayer } from "./parts/ShotLayer";
 import { balance, EndCard, HookAndTitle } from "./parts/Titles";
@@ -19,18 +21,24 @@ export function duckedVolume(t: number, speech: [number, number][], base: number
 export function FinalVideo(props: FinalVideoProps) {
   const { fps, durationInFrames } = useVideoConfig();
   const speechEnd = durationInFrames - props.endCardFrames;
+  const pack = props.pack, transitionFrames = props.transitionFrames ?? TRANSITION_FRAMES;
   return <AbsoluteFill style={{ backgroundColor: "#07070b", overflow: "hidden" }}>
     {props.shots.map((shot, i) => {
       const next = props.shots[i + 1];
-      const total = Math.min(durationInFrames - shot.from, shot.duration + (next && next.transition !== "cut" ? TRANSITION_FRAMES : 0));
-      return <Sequence key={shot.id} from={shot.from} durationInFrames={Math.max(1, total)} layout="none"><ShotLayer shot={shot} total={total} intensity={props.intensity ?? 1} /></Sequence>;
+      const total = Math.min(durationInFrames - shot.from, shot.duration + (next && next.transition !== "cut" ? transitionFrames : 0));
+      return <Sequence key={shot.id} from={shot.from} durationInFrames={Math.max(1, total)} layout="none"><ShotLayer shot={shot} total={total} intensity={props.intensity ?? 1} gentle={!!pack} transitionFrames={transitionFrames} /></Sequence>;
     })}
     <CutAccents shots={props.shots} />
-    <Finish progressUntil={speechEnd} showProgress={props.showProgress} />
-    <HookAndTitle hook={props.hook} title={props.title} endAt={speechEnd} />
+    {/* Narration styles keep the picture clean: no grain, vignette or title strip. */}
+    {(!pack || props.showProgress) && <Finish progressUntil={speechEnd} showProgress={props.showProgress} texture={!pack} />}
+    {pack
+      ? props.intro !== false && <Intro src={props.shots[0]?.src ?? ""} hook={props.hook} look={pack === "warm" ? "white" : "red"} seconds={props.hookSeconds ?? 2} />
+      : <HookAndTitle hook={props.hook} title={props.title} endAt={speechEnd} />}
+    {pack && props.emphases?.length ? <Emphasis cues={props.emphases} /> : null}
     <Sequence from={0} durationInFrames={Math.max(1, speechEnd)} layout="none">
-      <Captions captions={props.captions} style={props.captionStyle} size={props.captionSize} position={props.captionPosition} />
+      <Captions captions={props.captions} style={props.captionStyle} size={props.captionSize} position={props.captionPosition} animated={!pack} />
     </Sequence>
+    {props.watermark && <Watermark text={props.watermark} side={pack === "warm" ? "right" : "left"} />}
     {props.endCardFrames > 0 && <EndCard text={props.coverText || props.title} from={speechEnd} />}
     {props.narrationSrc && <Audio src={resolveSrc(props.narrationSrc)} />}
     {(props.sfx || []).map((cue, i) => <Sequence key={`${cue.name}-${i}`} from={cue.frame} durationInFrames={Math.round(fps * 1.5)} layout="none"><Audio src={resolveSrc(cue.src)} volume={props.sfxVolume * (cue.gain ?? 1)} /></Sequence>)}

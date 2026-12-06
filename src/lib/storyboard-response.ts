@@ -3,6 +3,7 @@ import { genres, platforms, type Genre, type Platform } from "./contracts";
 import { densityChars, parseModelJson, repairNarration, storyboardMessages, validateStoryboard, type Density } from "./storyboard";
 import { STORYBOARD_IDLE_MS, STORYBOARD_TIMEOUT_MS } from "./storyboard-timeout";
 import { styleBrief } from "./visual-styles";
+import { packLooks, packOf } from "./style-packs";
 
 type Message = { role: string; content: string };
 type Progress = (chars: number, content: string, thinking: number) => void;
@@ -88,7 +89,8 @@ export async function storyboardResponse(request: Request) {
         const density: Density = typeof body.shotDensity === "string" && Object.hasOwn(densityChars, body.shotDensity) ? body.shotDensity as Density : "精简";
         const platform: Platform = platforms.includes(body.platform as Platform) ? body.platform as Platform : "抖音";
         const genre: Genre = genres.includes(body.genre as Genre) ? body.genre as Genre : "知识";
-        const { messages, targetShots } = storyboardMessages({ text, style: styleBrief(body.style), ratio: body.ratio === "9:16" ? "9:16" : "16:9", pace: body.pace === "标准" ? "标准" : "紧凑", density, platform, genre });
+        const pack = packOf(body.style);
+        const { messages, targetShots } = storyboardMessages({ text, style: styleBrief(body.style), ratio: body.ratio === "9:16" ? "9:16" : "16:9", pace: body.pace === "标准" ? "标准" : "紧凑", density, platform, genre, emphasis: !!pack && packLooks[pack].emphasis });
         send({ type: "progress", stage: "导演正在构思镜头", shots: 0, targetShots });
         const history: Message[] = [...messages];
         let problems: string[] = [];
