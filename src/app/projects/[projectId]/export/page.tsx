@@ -31,7 +31,7 @@ export default function Export() {
   const completed = !!job && job.id === project.finalVideoId && job.status === "completed" && !!job.url;
   const current = completed && job.signature === signature && !project.speechStale && !project.staleImages?.length;
   const checkingFinal = !!project.finalVideoId && (!job || job.id !== project.finalVideoId) && selection?.mode !== "live";
-  const mode = selection?.signature === signature && selection.jobId === job?.id ? selection.mode : current ? "final" : "live";
+  const mode = selection?.signature === signature && selection.jobId === job?.id ? selection.mode : (current || (readOnly && completed)) ? "final" : "live";
   const showFinal = completed && mode === "final";
   useEffect(() => {
     if (!speechId || showFinal || checkingFinal) return;
