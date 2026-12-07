@@ -16,8 +16,10 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
   const { project, update, save, locked, readOnly, publicSnapshot } = useProject();
   const [jobSnapshot, setJob] = useState<Job | null>(publicSnapshot?.coversJob ?? null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [queryError, setQueryError] = useState("");
+  const [previewShotId, setPreviewShotId] = useState<number | null>(null);
   const withImage = project.shots.filter(s => imageDone(states[project.tasks[s.id]]));
-  const shot = withImage.find(s => s.id === project.covers?.shotId) ?? withImage[0];
+  const activeShotId = readOnly ? (previewShotId ?? project.covers?.shotId) : project.covers?.shotId;
+  const shot = withImage.find(s => s.id === activeShotId) ?? withImage[0];
   const src = shot && states[project.tasks[shot.id]]?.url ? withImageVariant(states[project.tasks[shot.id]]!.url!, "preview") : "";
   const meta = project.meta;
   const coverText = (meta.coverText || meta.hook || meta.title).trim();
@@ -71,7 +73,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
         <figcaption><strong>{label}</strong><span>{size.width}×{size.height}</span></figcaption>
       </figure>;
     })}</div>
-    {withImage.length > 0 ? <div className="cover-source-row"><span>封面画面</span><div className="cover-shots" role="group" aria-label="选择封面画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || rendering || readOnly} onClick={() => update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
+    {withImage.length > 0 ? <div className="cover-source-row"><span>封面画面</span><div className="cover-shots" role="group" aria-label="选择封面画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || rendering} onClick={() => readOnly ? setPreviewShotId(s.id) : update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
       {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
       <img src={withImageVariant(states[project.tasks[s.id]]?.url || "", "thumb")} alt="" loading="lazy" decoding="async" /><span>{project.shots.indexOf(s) + 1}</span>
     </button>)}</div></div> : <p className="field-note">还没有完成的分镜画面，请回到分镜页生成。</p>}
