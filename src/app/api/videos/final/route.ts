@@ -1,3 +1,5 @@
+import { renderSignature } from "@/lib/render-signature";
+import { captionFontPath } from "@/lib/caption-fonts";
 import { workspaceRoot } from "@/lib/studio-data";
 import { studioRoute } from "@/lib/session";
 import { spawn } from "node:child_process";
@@ -37,7 +39,7 @@ export const POST = studioRoute(async function POST(request: Request) {
     const narration = shots.map(s => s.narration).join("").trim();
     if (speech.text !== narration) throw new Error("旁白已修改，请重新生成配音后再渲染。");
     if (normalizeSpeed(speech.speed) !== normalizeSpeed(config.speechSpeed)) throw new Error("语速已修改，请重新生成配音后再渲染。");
-    const signature = JSON.stringify({ shots, tasks: project.tasks, meta, render, ratio: config.ratio, pace: config.pace, style: config.style, speech: project.speechId });
+    const signature = renderSignature(project);
     const id = randomUUID(), directory = renderDirectory(id);
     const job: VideoJob = { id, kind: "final", projectId: project.id, signature, imageTaskId: "", shotId: 0, ratio: config.ratio, seconds: 0, motion: "final", hasAudio: true, hasSubtitles: true, status: "queued", progress: 0, stage: "等待渲染成片", createdAt: Date.now(), updatedAt: Date.now() };
     // The duplicate/limit check and the queued job record are written under one lock, so concurrent requests cannot both pass.
@@ -59,6 +61,9 @@ export const POST = studioRoute(async function POST(request: Request) {
         await copyFile(file, path.join(directory, images[shot.id]));
       }
       await copyFile(speechPath(project.speechId, "mp3"), path.join(directory, "narration.mp3"));
+      const fontPath = captionFontPath(render.captionFont);
+      await mkdir(path.dirname(path.join(directory, fontPath)), { recursive: true });
+      await copyFile(path.resolve("public", fontPath), path.join(directory, fontPath));
       // Packaged styles ship their own title font; bundle it so the render matches the browser preview.
       if (packOf(config.style)) {
         await mkdir(path.join(directory, "fonts"), { recursive: true });

@@ -59,6 +59,7 @@ async function chat(messages: Message[], onProgress: Progress, signal: AbortSign
       if (done) break;
     }
     if (!content) throw new Error("文本接口没有返回内容，请重试。");
+    onProgress(content.length, content, thinking);
     return content;
   } catch (error) {
     if (idle.signal.aborted) throw new Error("拆分分镜超时：文本模型连续 4 分钟没有返回内容。请稍后重试。");
@@ -91,12 +92,18 @@ export async function storyboardResponse(request: Request) {
         const genre: Genre = genres.includes(body.genre as Genre) ? body.genre as Genre : "知识";
         const pack = packOf(body.style);
         const { messages, targetShots } = storyboardMessages({ text, style: styleBrief(body.style), ratio: body.ratio === "9:16" ? "9:16" : "16:9", pace: body.pace === "标准" ? "标准" : "紧凑", density, platform, genre, emphasis: !!pack && packLooks[pack].emphasis });
-        send({ type: "progress", stage: "导演正在构思镜头", shots: 0, targetShots });
+        send({ type: "progress", phase: "planning", stage: "正在连接模型，准备规划镜头", shots: 0, targetShots });
         const history: Message[] = [...messages];
         let problems: string[] = [];
         const started = Date.now();
         for (let attempt = 0; attempt < 2; attempt++) {
-          const content = await chat(history, (chars, partial, thinking) => send({ type: "progress", stage: !chars && thinking ? `导演正在构思（已思考 ${thinking} 字）` : attempt ? "正在按校验意见重写" : "正在写分镜", chars, shots: (partial.match(/"narration"\s*:/g) || []).length, targetShots }), signal);
+          const content = await chat(history, (chars, partial) => {
+            const narrations = [...partial.matchAll(/"narration"\s*:\s*("(?:\\.|[^"\\])*")/g)].flatMap(match => {
+              try { const value: unknown = JSON.parse(match[1]); return typeof value === "string" ? [value] : []; } catch { return []; }
+            });
+            send({ type: "progress", phase: chars ? "writing" : "planning", stage: chars ? attempt ? "正在按校验意见重写" : "正在编写分镜" : "正在规划镜头，尚未输出分镜", elapsedSeconds: Math.round((Date.now() - started) / 1000), chars, shots: narrations.length, drafts: narrations.slice(-3).map(narration => narration.slice(0, 280)), targetShots });
+          }, signal);
+          send({ type: "progress", phase: "validating", stage: "正在校验旁白完整性与分镜格式", elapsedSeconds: Math.round((Date.now() - started) / 1000), shots: 0, targetShots });
           let parsed: unknown;
           try { parsed = parseModelJson(content); } catch { problems = ["输出不是合法JSON。"]; }
           if (parsed) {

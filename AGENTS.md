@@ -21,3 +21,38 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Packaged styles: a visual style with `pack` (`src/lib/style-packs.ts`) also swaps the packaging — `buildFinalProps({style})` forces transitions/gentle camera and adds `pack`/`emphases`/`watermark`; `FinalVideo` renders `parts/Intro`, `Watermark`, `Emphasis` instead of the viral title strip/grain. Regular styles must keep identical props (tested in `style-packs.test.ts`).
 - Offline render scripts that import Remotion must run with `node --import tsx` (no `--conditions react-server`, which breaks Remotion's React import).
 - Shot timing comes from TTS word timestamps (`src/lib/timeline.ts`); legacy speech assets without `words` fall back to caption-level timing.
+- Caption fonts: `src/lib/caption-fonts.ts` is the allowlist; original OFL fonts, licenses and source checksums live in `public/fonts/captions/`. `render.captionFont` flows through final props. The final-video API copies the selected file into the task publicDir; `parts/fonts.ts` waits for it before capturing frames and fails on load errors instead of silently exporting a fallback. Caption font selection does not change title/cover fonts.
+
+## Context and handoff / 上下文与交接
+
+本文件保存长期规则与稳定技术约束；[HANDOFF.md](HANDOFF.md) 保存当前进度与下一步。启动和 API 使用说明见 [README.zh-CN.md](README.zh-CN.md)，部署说明见 [docs/production-deployment.md](docs/production-deployment.md)，不要在交接文档中复制整份规范。
+
+### 每次新会话开始
+
+1. 读取本文件及 `HANDOFF.md`，不依赖上一会话、其他模型或工具的私有记忆。
+2. 执行 `git status --short`，核对分支、HEAD 和相关差异。尊重已有未提交改动，不覆盖、撤销、暂存或提交不属于当前任务的内容。
+3. 简短确认已读取的当前目标、未完成事项和工作区状态；结合本次用户指令确定继续范围。文档与实际不符时，以当前代码、Git 状态及验证结果为准，修正文档，不把旧交接当作新授权。
+4. 从交接中的路径按需读取代码，用 `rg` 定位相关实现；只有证据不足或影响范围扩大时才扩展阅读。不要每次重新全项目扫描，也不要无差别读取 `node_modules`、`.next`、`.local`、媒体或日志；框架文档按上方 Next.js 规则定向读取。
+
+### 开发中的主动维护
+
+- 完成重要功能、Bug 修复或阶段性任务后，主动增量更新 `HANDOFF.md`，无需用户提醒；必要的交接维护是重要任务的完成条件。
+- 长任务在方案确定、核心实现完成、验证完成，以及切换任务、交接或预计接近上下文/额度限制时保存进度。中断前尽量留下当前状态、未完成步骤和恢复入口，不等到整个任务结束。
+- 交接区分“已实现 / 已验证 / 待验收 / 已部署”，写明验证范围、未执行项和失败项。没有实际执行的测试不能写成通过；旧验证须标记为上个阶段结果。
+- 架构、技术栈约束、开发规范、测试方法或可复用经验变化时，同步维护本文件的相关段落；依赖版本以 `package.json` 与锁文件为准，避免重复抄写易变清单。
+- 简单文字、样式微调等小修改不必更新这两份文档；若改变已约定的交互、引入限制或影响后续接手，则记录必要结论。
+
+### 文档体积、内容与跨工具使用
+
+- 两份文档均采用短标题、要点和仓库相对路径；替换过时状态，合并重复结论，不无限追加会话历史。完成事项只保留对下一步有帮助的摘要，长期说明放到对应文档并链接。
+- `HANDOFF.md` 保持当前目标、最近完成、进行中任务、关键决策、相关路径、验证结果、未解决问题、下一步计划；无待办时明确写“无”。不记录完整代码、聊天记录、冗长日志或无关实现细节。
+- 不记录密钥、密码、Cookie、会话令牌、私人文案等敏感信息；只写环境变量名称、脱敏结果和必要的故障定位信息。本地临时产物注明是否被 Git 忽略、能否跨机器恢复。
+- Codex、Devin、Cursor、GitHub Copilot 等工具共用这两份仓库文件。若工具不自动发现 `AGENTS.md`，在启动提示或其项目规则入口指定先读 `AGENTS.md` 和 `HANDOFF.md`；专属入口只放引用，不另建一套进度或规范副本。未获用户要求时不额外创建工具配置文件。
+- 不擅自提交、推送或部署。结束时简短说明本次变更、验证、待验收项及交接已更新情况。
+
+## Workspace and image-generation safety / 工作区与生图约束
+
+- 账号、项目和素材采用文件存储；路径经 `src/lib/studio-data.ts` 的用户工作区解析。保持单个常驻应用实例，不能把进程内锁当作跨实例锁；具体部署方式见部署文档。
+- 生图查询/下载失败只查询原任务，不得触发新的付费生图；不得恢复自动付费重试。手动重新生成必须明确提示再次计费。
+- `src/lib/image-submissions.ts` 在用户工作区 `image-submissions/` 持久化提交意图和回执。同次请求复用任务 ID；结果不明的 `pending.json` 阻止重提，必须先核查服务商记录，不能删除记录来绕过保护。备份需包含此目录。
+- 验证优先使用模拟请求、隔离数据和现有素材。不要仅为排查或测试而发起收费调用；区分应用防重复提交与服务商自身计费，不能承诺控制后者。

@@ -7,6 +7,8 @@ export type VisualStyle = {
   /** Style-specific failure modes to steer the image model away from. */
   avoid: string;
   thumbnail: number;
+  /** Standalone preview image; takes precedence over the reference sheet cell. */
+  thumbnailSrc?: string;
   /** Styles that also carry their own video packaging (captions, opening, transitions, watermark). */
   pack?: Pack;
 };
@@ -76,11 +78,11 @@ export const legacyStyles: VisualStyle[] = [
   { name: "黑白版画与红色点缀", category: "原有画风", description: "黑白木刻版画：粗粝有力的刻线，强烈的黑白对比与刀痕肌理，油墨压印的纸面质感，人物与场景高度概括，构图饱满有张力", lighting: "纯黑白刻线表现明暗，只有少量红色点缀", avoid: "其他颜色、渐变、照片质感、三维渲染", thumbnail: -1 },
 ];
 export const packStyles: VisualStyle[] = [
-  { name: "扁平美漫解说", category: "解说模板", pack: "comic", thumbnail: -1,
+  { name: "扁平美漫解说", category: "解说模板", pack: "comic", thumbnail: -1, thumbnailSrc: "/style-previews/comic.png",
     description: "现代美式扁平漫画插画（美漫图像小说与扁平矢量插画结合）：干净利落的粗黑描边，大面积平涂色块，只有一到两阶的硬边阴影；人物轮廓与皮肤边缘带一道醒目的品红色轮廓描边光，脸颊和鼻头泛红，表情夸张而写实；背景几何化、物件少而大，画面简洁有冲击力",
     lighting: "单一强硬光源（台灯、窗光、顶灯）投下锐利的几何光斑与大块纯黑阴影；主色为青蓝、暖黄与纯黑，少量品红点缀，高对比、低细节",
     avoid: `${ANIME}、本戴网点、半调印刷、柔和渐变、厚涂笔触、水彩质感、繁杂纹理` },
-  { name: "温情漫画解说", category: "解说模板", pack: "warm", thumbnail: -1,
+  { name: "温情漫画解说", category: "解说模板", pack: "warm", thumbnail: -1, thumbnailSrc: "/style-previews/warm.png",
     description: "温情半写实国漫插画（国风条漫质感）：细腻流畅的线稿配柔和厚涂上色，人物比例写实、五官精致俊美，穿当代中国日常服装（西装、衬衫、毛衣、旧夹克）；场景是当代中国的家庭客厅、饭桌、小区街道、婚宴、祠堂等生活细节，人物表情真实含蓄，常有多人群像",
     lighting: "温暖的金色斜阳或暖色室内光，柔和的体积光与光晕，整体暖褐与琥珀金调色，暗部偏暖棕，饱和度适中",
     avoid: `${ANIME}、日式大眼萌系、粗黑描边、平涂硬边色块、冷色调、高饱和霓虹、阴森恐怖` },

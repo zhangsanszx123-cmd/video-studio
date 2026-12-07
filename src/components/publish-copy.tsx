@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useProject } from "./project-provider";
 import { api, message } from "@/lib/client";
 import { narrationBasis, normalizePublishCopy, parseHashtags, publishText, titleLimits, type PublishCopy } from "@/lib/publish-copy";
 
 export default function PublishCopyPanel() {
   const { project, update, locked } = useProject();
+  const descriptionId = useId();
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [copied, setCopied] = useState("");
   const [tagDraft, setTagDraft] = useState<string | null>(null);
   const copy = project.publish;
@@ -34,13 +35,14 @@ export default function PublishCopyPanel() {
   function setTitle(i: number, value: string) { if (copy) set({ titles: copy.titles.map((t, j) => j === i ? value : t) }); }
 
   return <section className="surface publish-copy settings-stack" aria-label="发布文案">
-    <h2>发布文案 <small className="muted">{platform} · 标题上限 {limit} 字</small></h2>
+    <header className="publish-section-head"><div><h2>发布文案</h2><p>{platform} · 标题最多 {limit} 字</p></div>{copy && <button type="button" className="button ghost" disabled={busy || locked || !text} onClick={generate}>{busy ? "正在生成…" : "重新生成"}</button>}</header>
+    <div className="publish-copy-editor">
     {outdated && <div className="banner is-warn" role="status">旁白在生成文案后修改过，文案可能已经过时，可以点“重新生成”。</div>}
     {copy && <>
-      <fieldset className="field"><legend>标题（选中的会用于“复制全部”）</legend>
+      <fieldset className="field publish-titles"><legend>发布标题 <span className="muted">选用一条，可直接编辑</span></legend>
         {copy.titles.map((title, i) => {
           const length = Array.from(title).length;
-          return <div key={i} className="publish-title-row">
+          return <div key={i} className={`publish-title-row ${selected === i ? "is-selected" : ""}`}>
             <input type="radio" name="publish-title" aria-label={`选用标题 ${i + 1}`} checked={selected === i} disabled={locked} onChange={() => set({ selected: i })} />
             <input className="input" value={title} disabled={locked} maxLength={80} onChange={e => setTitle(i, e.target.value)} aria-label={`标题 ${i + 1}`} />
             <span className={length > limit ? "field-error" : "muted"}>{length}/{limit}</span>
@@ -48,15 +50,15 @@ export default function PublishCopyPanel() {
           </div>;
         })}
       </fieldset>
-      <label className="field"><span>简介 <output>{Array.from(copy.description).length}/300</output></span><textarea className="input" rows={4} maxLength={300} value={copy.description} disabled={locked} onChange={e => set({ description: e.target.value })} /></label>
-      <label className="field"><span>话题标签（空格分隔，最多 8 个）</span>
+      <label htmlFor={descriptionId} className="field publish-description"><span>发布简介 <output>{Array.from(copy.description).length}/300</output></span><textarea id={descriptionId} className="input" rows={4} maxLength={300} value={copy.description} disabled={locked} onChange={e => set({ description: e.target.value })} /></label>
+      <label className="field"><span>话题标签 <small className="muted">空格分隔，最多 8 个</small></span>
         <input className="input" value={tagDraft ?? copy.hashtags.map(t => `#${t}`).join(" ")} disabled={locked}
           onChange={e => setTagDraft(e.target.value)} onBlur={() => { if (tagDraft !== null) { set({ hashtags: parseHashtags(tagDraft) }); setTagDraft(null); } }} />
       </label>
-      <button type="button" className="button secondary block" onClick={() => write("all", publishText({ ...copy, selected }))}>{copied === "all" ? "已复制" : "复制 选中标题 + 简介 + 标签"}</button>
     </>}
+    {!copy && <div className="publish-copy-empty"><div><h3>写好发布前的最后几句话</h3><p>根据当前旁白生成 5 个备选标题、简介和话题标签。</p><button type="button" className="button primary" disabled={busy || locked || !text} onClick={generate}>{busy ? "正在生成…" : "生成发布文案"}</button><small>会调用文本模型，生成后可继续编辑。</small></div></div>}
     {error && <p className="field-error" role="alert">{error}</p>}
-    <button type="button" className="button ghost block" disabled={busy || locked || !text} onClick={generate}>{busy ? "正在生成…" : copy ? "重新生成" : "生成发布文案"}</button>
-    <p className="field-note">按{platform}平台风格生成 5 个备选标题、简介和话题标签，会调用文本模型。标题、简介、标签都可以直接修改。</p>
+    </div>
+    {copy && <div className="publish-copy-actions"><span className="muted">标题、简介和标签一起复制</span><button type="button" className="button primary" onClick={() => write("all", publishText({ ...copy, selected, hashtags: tagDraft === null ? copy.hashtags : parseHashtags(tagDraft) }))}>{copied === "all" ? "已复制" : "复制发布文案"}</button></div>}
   </section>;
 }

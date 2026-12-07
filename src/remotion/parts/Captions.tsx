@@ -2,7 +2,9 @@ import type { CSSProperties } from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { CaptionStyle } from "../../lib/contracts";
 import type { KineticCaption } from "../../lib/timeline";
-import { FONT, stroke } from "./shared";
+import { stroke } from "./shared";
+import type { CaptionFont } from "../../lib/caption-fonts";
+import { ensureCaptionFont } from "./fonts";
 
 type Look = { line: CSSProperties; word: CSSProperties; highlight: CSSProperties; box?: CSSProperties };
 function look(style: CaptionStyle, size: number): Look {
@@ -35,7 +37,8 @@ function look(style: CaptionStyle, size: number): Look {
   }
 }
 
-export function Captions({ captions, style, size, position, animated = true }: { captions: KineticCaption[]; style: CaptionStyle; size: number; position: number; animated?: boolean }) {
+export function Captions({ captions, style, size, position, animated = true, font }: { captions: KineticCaption[]; style: CaptionStyle; size: number; position: number; animated?: boolean; font?: CaptionFont }) {
+  const fontFamily = ensureCaptionFont(font);
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const t = frame / fps;
@@ -49,7 +52,7 @@ export function Captions({ captions, style, size, position, animated = true }: {
   const pop = animated ? spring({ frame: local, fps, config: { damping: 12, stiffness: 220, mass: .5 } }) : 1;
   return <AbsoluteFill style={{ pointerEvents: "none" }}>
     <div style={{ position: "absolute", left: "6%", right: "6%", top: `${position}%`, transform: `translateY(-50%) translateY(${(1 - pop) * px * .4}px) scale(${interpolate(pop, [0, 1], [.82, 1])})`, opacity: animated ? interpolate(local, [0, 2], [0, 1], { extrapolateRight: "clamp" }) : 1, display: "flex", justifyContent: "center" }}>
-      <div style={{ fontFamily: FONT, fontSize: px, lineHeight: 1.3, textAlign: "center", ...l.line, ...l.box }}>
+      <div style={{ fontFamily, fontSize: px, lineHeight: 1.3, textAlign: "center", ...l.line, ...l.box }}>
         {cue.words.map((w, i) => {
           const active = animated && t >= w.start && t < w.end;
           const bump = active ? spring({ frame: frame - Math.round(w.start * fps), fps, config: { damping: 10, stiffness: 300, mass: .4 } }) : 0;

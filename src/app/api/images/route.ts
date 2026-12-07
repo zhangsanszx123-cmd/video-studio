@@ -3,10 +3,14 @@ import { rememberImageTask } from "@/lib/assets";
 import { errorResponse, providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
 import { shotTypes } from "@/lib/contracts";
 import { styleBrief } from "@/lib/visual-styles";
+import { submitImageOnce } from "@/lib/image-submissions";
+import { getProject } from "@/lib/project-store";
 export const runtime = "nodejs";
 export const POST = studioRoute(async function POST(request: Request) {
   try {
     const body = await request.json();
+    const project = await getProject(body.projectId);
+    if (!project.shots.some(s => s.id === body.shotId)) throw new Error("分镜不存在，请刷新项目。");
     const scene = validText(body.prompt);
     if (!["9:16", "16:9"].includes(body.ratio)) throw new Error("请选择横屏或竖屏。");
     const bible = typeof body.visualBible === "string" ? body.visualBible.trim().slice(0, 1500) : "";
@@ -23,13 +27,17 @@ export const POST = studioRoute(async function POST(request: Request) {
     ].filter(Boolean).join("\n");
     const resolution = body.resolution ?? "1k";
     if (!["1k", "2k", "4k"].includes(resolution)) throw new Error("图片分辨率请选择1K、2K或4K。");
-    const response = await providerFetch(toapisUrl("/images/generations"), {
-      method: "POST", headers: { Authorization: `Bearer ${requiredEnv("TOAPIS_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "gpt-image-2", prompt, size: body.ratio, resolution, n: 1, response_format: "url" }),
+    const key = requiredEnv("TOAPIS_API_KEY");
+    const payload = JSON.stringify({ model: "gpt-image-2", prompt, size: body.ratio, resolution, n: 1, response_format: "url" });
+    const id = await submitImageOnce({ projectId: project.id, shotId: body.shotId, previousTaskId: body.previousTaskId ?? "", payload }, async () => {
+      const response = await providerFetch(toapisUrl("/images/generations"), {
+        method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: payload,
+      });
+      const data = await response.json();
+      if (typeof data.id !== "string") throw new Error("未收到图片任务 ID。");
+      return data.id;
     });
-    const data = await response.json();
-    if (typeof data.id !== "string") throw new Error("未收到图片任务 ID，请核对接口文档。");
-    await rememberImageTask(data.id);
-    return Response.json({ id: data.id, status: data.status, progress: data.progress, message: "图片任务已提交，生成完成后会自动显示在分镜右侧。" });
+    await rememberImageTask(id);
+    return Response.json({ id, message: "图片任务已提交，生成完成后会自动显示在分镜右侧。" });
   } catch (error) { return errorResponse(error); }
 });

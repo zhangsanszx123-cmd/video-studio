@@ -8,6 +8,7 @@ import { Intro, Watermark } from "./parts/Intro";
 import { resolveSrc, FONT, stroke } from "./parts/shared";
 import { ShotLayer } from "./parts/ShotLayer";
 import { balance, EndCard, HookAndTitle } from "./parts/Titles";
+import { normalizeNarrationVolume } from "../lib/audio-volume";
 
 /** BGM gain: full between lines, ducked under speech, with short ramps so it breathes rather than pumps. */
 export function duckedVolume(t: number, speech: [number, number][], base: number, total: number) {
@@ -36,11 +37,11 @@ export function FinalVideo(props: FinalVideoProps) {
       : <HookAndTitle hook={props.hook} title={props.title} endAt={speechEnd} />}
     {pack && props.emphases?.length ? <Emphasis cues={props.emphases} /> : null}
     <Sequence from={0} durationInFrames={Math.max(1, speechEnd)} layout="none">
-      <Captions captions={props.captions} style={props.captionStyle} size={props.captionSize} position={props.captionPosition} animated={!pack} />
+      <Captions captions={props.captions} style={props.captionStyle} size={props.captionSize} position={props.captionPosition} animated={!pack} font={props.captionFont} />
     </Sequence>
     {props.watermark && <Watermark text={props.watermark} side={pack === "warm" ? "right" : "left"} />}
     {props.endCardFrames > 0 && <EndCard text={props.coverText || props.title} from={speechEnd} />}
-    {props.narrationSrc && <Audio src={resolveSrc(props.narrationSrc)} />}
+    {props.narrationSrc && <Audio src={resolveSrc(props.narrationSrc)} volume={normalizeNarrationVolume(props.narrationVolume)} />}
     {(props.sfx || []).map((cue, i) => <Sequence key={`${cue.name}-${i}`} from={cue.frame} durationInFrames={Math.round(fps * 1.5)} layout="none"><Audio src={resolveSrc(cue.src)} volume={props.sfxVolume * (cue.gain ?? 1)} /></Sequence>)}
     {props.bgmSrc && <Audio src={resolveSrc(props.bgmSrc)} loop loopVolumeCurveBehavior="extend" volume={f => duckedVolume(f / fps, props.speech, props.bgmVolume, durationInFrames / fps)} />}
   </AbsoluteFill>;

@@ -4,7 +4,7 @@ import { createContext,useCallback,useContext,useEffect,useRef,useState,type Rea
 import { usePathname,useRouter } from "next/navigation";
 import { isEmptyProject,normalizeProject,projectSteps,type Project } from "@/lib/projects";
 import { normalizeVisualStyle } from "@/lib/visual-styles";
-type ContextValue={project:Project;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;locked:boolean;setLocked:(locked:boolean)=>void};
+type ContextValue={project:Project;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;saveState:"saved"|"dirty"|"saving"|"failed";locked:boolean;setLocked:(locked:boolean)=>void};
 const MAX_AUTOSAVE_RETRIES=3,AUTOSAVE_RETRY_MS=2000;
 const Context=createContext<ContextValue|null>(null);
 export function useProject(){const value=useContext(Context);if(!value)throw new Error("项目尚未加载。");return value;}
@@ -80,7 +80,7 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
     }catch{}
   }
   if(!project)return <div className="app-loading"><span className="brand-mark" aria-hidden>映</span><p role="status">{error||"正在打开项目…"}</p>{error&&<Link className="button ghost" href="/">返回项目列表</Link>}</div>;
-  return <Context.Provider value={{project,update,save,locked,setLocked}}><div className="app-shell">
+  return <Context.Provider value={{project,update,save,saveState,locked,setLocked}}><div className="app-shell">
     <header className="app-header">
       <button className="brand" disabled={locked} onClick={home} aria-label="返回项目列表"><span className="brand-mark" aria-hidden>映</span><span className="brand-name">映刻</span></button>
       <span className="header-divider" aria-hidden/>

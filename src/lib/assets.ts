@@ -2,6 +2,7 @@
 import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { workspaceRoot } from "./studio-data";
+import { IMAGE_DOWNLOAD_MS, IMAGE_PROVIDER_QUERY_MS } from "./image-timeouts";
 
 export const assetDirectory = () => path.join(workspaceRoot(), "assets");
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -33,7 +34,7 @@ export function allowedImageUrl(raw: string) {
 export async function cacheImageAsset(taskId: string, remoteUrl: string) {
   const existing = await findImageAsset(taskId);
   if (existing) return existing;
-  const image = await fetch(allowedImageUrl(remoteUrl), { signal: AbortSignal.timeout(60_000), redirect: "error" });
+  const image = await fetch(allowedImageUrl(remoteUrl), { signal: AbortSignal.timeout(IMAGE_DOWNLOAD_MS), redirect: "error" });
   const type = image.headers.get("content-type")?.split(";")[0].trim() || "";
   if (!image.ok || !(type in extensions)) throw new Error("下载分镜图失败。");
   if (Number(image.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("分镜图不能超过20MB。");
@@ -68,7 +69,7 @@ export async function queryImageTask(taskId: string): Promise<ProviderTask> {
   const key = process.env.TOAPIS_API_KEY?.trim();
   if (!key) throw new Error("请在 .env.local 中配置 TOAPIS_API_KEY");
   const base = (process.env.TOAPIS_BASE_URL || "https://toapis.cn/v1").replace(/\/$/, "");
-  const response = await fetch(`${base}/images/generations/${encodeURIComponent(validTaskId(taskId))}`, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(`${base}/images/generations/${encodeURIComponent(validTaskId(taskId))}`, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(IMAGE_PROVIDER_QUERY_MS) });
   if (!response.ok) throw new Error(`图片任务查询失败（HTTP ${response.status}），请稍后重试。`);
   return response.json();
 }

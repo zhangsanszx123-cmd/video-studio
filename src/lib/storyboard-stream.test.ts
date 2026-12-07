@@ -27,7 +27,11 @@ test("an active storyboard stream survives the old cutoff and finishes on DONE w
   t.mock.timers.tick(STORYBOARD_IDLE_MS - 60_000);
   upstream.enqueue(encode(JSON.stringify({ choices: [{ delta: { reasoning_content: "构思" } }] })));
   const progress = await response.read();
-  assert.match(new TextDecoder().decode(progress.value), /已思考/);
+  const planning = JSON.parse(new TextDecoder().decode(progress.value));
+  assert.equal(planning.phase, "planning");
+  assert.equal(planning.elapsedSeconds > 0, true);
+  assert.equal(planning.stage.includes("已思考"), false);
+  assert.deepEqual(planning.drafts, []);
   t.mock.timers.tick(120_000);
   assert.equal(signal?.aborted, false);
   upstream.enqueue(encode(JSON.stringify({ choices: [{ delta: { content: JSON.stringify(storyboard) } }] })));
@@ -38,6 +42,9 @@ test("an active storyboard stream survives the old cutoff and finishes on DONE w
     if (done) break;
     output += new TextDecoder().decode(value);
   }
+  const events = output.trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(events.find(event => event.phase === "writing").drafts, [text]);
+  assert.equal(events.some(event => event.phase === "validating"), true);
   assert.match(output, /"type":"result"/);
   assert.match(output, /先看清楚，再做决定/);
 });

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { STORYBOARD_CLIENT_TIMEOUT_MS } from "./storyboard-timeout";
+import { IMAGE_CLIENT_QUERY_MS } from "./image-timeouts";
 
 export async function api<T = Record<string, unknown>>(url: string, init?: RequestInit & { json?: unknown; timeout?: number }): Promise<T> {
   const { json, timeout = 120_000, ...rest } = init || {};
@@ -17,7 +18,16 @@ export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, 
 
 export type ImageState = { status: string; progress: number; url?: string; error?: string };
 export const imageDone = (s?: ImageState) => s?.status === "completed" && !!s.url;
-export const imageFailed = (s?: ImageState) => !!s && (s.status === "failed" || !!s.error);
+export const imageFailed = (s?: ImageState) => s?.status === "failed";
+
+/** Query/download errors never authorise another paid generation. */
+export async function queryImageState(id: string): Promise<ImageState> {
+  try {
+    const state = await api<ImageState>(`/api/images/${encodeURIComponent(id)}`, { timeout: IMAGE_CLIENT_QUERY_MS });
+    if (state.status === "completed" && !state.url) return { ...state, status: "query_error", error: "图片尚未下载完成，正在重试查询。" };
+    return state;
+  } catch (e) { return { status: "query_error", progress: 0, error: message(e, "查询失败") }; }
+}
 
 /** Polls every image task until it completes or fails; local cache hits return instantly. */
 export function useImageTasks(taskIds: string[]) {
@@ -31,10 +41,8 @@ export function useImageTasks(taskIds: string[]) {
     async function poll() {
       const pending = ids.filter(id => !settled.current.has(id));
       await Promise.all(pending.map(async id => {
-        let state: ImageState;
-        try { state = await api<ImageState>(`/api/images/${encodeURIComponent(id)}`, { timeout: 60_000 }); }
-        catch (e) { state = { status: "query_error", progress: 0, error: message(e, "查询失败") }; }
-        if (state.status === "completed" && !state.url) state = { ...state, error: "任务已完成，但没有返回图片。" };
+        const state = await queryImageState(id);
+        if (cancelled) return;
         if (imageDone(state) || imageFailed(state)) settled.current.add(id);
         if (!cancelled) setStates(prev => ({ ...prev, [id]: state }));
       }));
@@ -48,10 +56,10 @@ export function useImageTasks(taskIds: string[]) {
   return { states, retry };
 }
 
-export type Job = { id: string; status: string; stage: string; progress: number; url?: string; seconds?: number; hasCover?: boolean; hasBgm?: boolean; kind?: string };
+export type Job = { id: string; status: string; stage: string; progress: number; url?: string; seconds?: number; hasCover?: boolean; hasBgm?: boolean; kind?: string; signature?: string; ratio?: "16:9" | "9:16" };
 export const jobActive = (job?: Job | null) => !!job && ["queued", "rendering"].includes(job.status);
 
-export type StoryboardProgress = { stage: string; shots: number; targetShots: number; chars?: number };
+export type StoryboardProgress = { stage: string; shots: number; targetShots: number; chars?: number; phase?: "planning" | "writing" | "validating"; elapsedSeconds?: number; drafts?: string[] };
 /** Reads the NDJSON storyboard stream: progress events, then a single result or error. */
 export async function streamStoryboard<T>(body: unknown, onProgress: (p: StoryboardProgress) => void): Promise<T> {
   const signal = AbortSignal.timeout(STORYBOARD_CLIENT_TIMEOUT_MS);

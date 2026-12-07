@@ -1,4 +1,5 @@
-import { continueRender, delayRender, staticFile } from "remotion";
+import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
+import { captionFonts, captionFontPath, normalizeCaptionFont } from "../../lib/caption-fonts";
 import { FONT } from "./shared";
 
 /**
@@ -20,4 +21,20 @@ export function ensureTitleFont() {
     .then(() => document.fonts.add(face))
     .catch(() => {})
     .finally(() => continueRender(handle));
+}
+
+const captionLoads = new Set<string>();
+/** Block captured frames until the chosen local font is ready; never export a silent fallback. */
+export function ensureCaptionFont(value: unknown) {
+  const font = normalizeCaptionFont(value), definition = captionFonts[font];
+  if (typeof document === "undefined") return definition.family;
+  const src = staticFile(captionFontPath(font));
+  if (!captionLoads.has(src)) {
+    captionLoads.add(src);
+    const handle = delayRender(`load caption font: ${font}`, { timeoutInMilliseconds: 60000 });
+    const face = new FontFace(definition.family, `url("${src}")`, { weight: definition.weight });
+    face.load().then(() => { document.fonts.add(face); continueRender(handle); })
+      .catch(() => { captionLoads.delete(src); cancelRender(new Error(`字幕字体加载失败：${definition.label}`)); });
+  }
+  return definition.family;
 }

@@ -3,6 +3,8 @@ import { sfxBaseGain, type SfxName } from "./sfx";
 import type { TimedWord } from "./subtitles";
 import { alignShots, kineticCaptions, spanTimes, type KineticCaption } from "./timeline";
 import { packLooks, packOf, type Pack } from "./style-packs";
+import { normalizeCaptionFont, type CaptionFont } from "./caption-fonts";
+import { normalizeNarrationVolume } from "./audio-volume";
 
 export const FPS = 30;
 export const TRANSITION_FRAMES = 10;
@@ -26,6 +28,8 @@ export type FinalShot = {
   exit?: TransitionKind;
 };
 export type FinalVideoProps = {
+  narrationVolume?: number;
+  captionFont?: CaptionFont;
   ratio: "9:16" | "16:9"; durationInFrames: number; shots: FinalShot[]; captions: KineticCaption[];
   narrationSrc?: string; bgmSrc?: string; bgmVolume: number; speech: [number, number][];
   hook: string; title: string; coverText: string; endCardFrames: number;
@@ -216,11 +220,11 @@ export function buildFinalProps(input: {
   return {
     sfx, sfxVolume: render.sfxVolume,
     ratio, durationInFrames: speechFrames + endCardFrames, shots: finalShots, captions,
-    narrationSrc: input.narrationSrc, bgmSrc: render.bgmId ? input.bgmSrc : undefined, bgmVolume: render.bgmVolume,
+    narrationSrc: input.narrationSrc, narrationVolume: normalizeNarrationVolume(render.narrationVolume), bgmSrc: render.bgmId ? input.bgmSrc : undefined, bgmVolume: render.bgmVolume,
     speech: captions.map(c => [c.start, c.end]),
     hook, title: meta.title.trim(), coverText: (meta.coverText || meta.hook || meta.title).trim(),
     intensity: input.pace === "标准" ? 0.6 : 1,
-    endCardFrames, captionStyle: render.captionStyle, captionSize: render.captionSize, captionPosition: render.captionPosition, showProgress: render.showProgress,
+    endCardFrames, captionFont: normalizeCaptionFont(render.captionFont), captionStyle: render.captionStyle, captionSize: render.captionSize, captionPosition: render.captionPosition, showProgress: render.showProgress,
     ...packed, ...(watermark ? { watermark } : {}),
   };
 }

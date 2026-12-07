@@ -9,6 +9,8 @@ Runtime secrets are read only from deploy/runtime.env (mode 600). APP_URL is the
 
 The image includes FFmpeg/ffprobe, Chinese fonts, Remotion browser, renderer dependencies, source compositions and TSX child-process scripts. The browser is installed during CI, avoiding runtime external downloads. An offline video and cover render runs inside the image as the non-root runtime user before publishing. No paid model APIs are used by this check.
 
+Caption fonts are bundled in `public/fonts/captions/` with OFL licenses and source checksums; keep the entire directory in the image. The final-video API copies the selected font into each render publicDir. Preview and export load the same local font file, without relying on installed system fonts or an external font CDN. Font selection applies to captions; title and cover fonts are independent.
+
 The server limits active render jobs and Remotion concurrency to one, app memory to 2 GiB, and CPU to 1.5 to preserve existing sites. Docker uses init and a 120-second stop grace period. Rendering tasks interrupted by a deployment can be regenerated from persistent source assets.
 
 GitHub production environment permits main only and stores five SSH secrets. The workflow checks TypeScript, lint and tests, builds linux/amd64, tags by portable config digest, saves a gzip image artifact, and streams it over SSH. The receiver verifies archive and imported config digests, starts Compose and waits for health; failed releases roll back to the previous image. Production secrets stay on the server. The first successful deployment has no previous image until another successful image change.
