@@ -13,6 +13,15 @@ import { inWorkspace, workspaceFor } from "./studio-data";
 
 const execute = promisify(execFile);
 
+async function hasFfmpeg() {
+  try {
+    await execute(process.env.FFMPEG_PATH || "ffmpeg", ["-version"], { windowsHide: true, timeout: 10_000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 test("parseImageVariant and withImageVariant only accept thumb/preview on internal image URLs", () => {
   assert.equal(parseImageVariant("thumb"), "thumb");
   assert.equal(parseImageVariant("preview"), "preview");
@@ -39,9 +48,14 @@ test("resolveImageVariant creates cached downscaled variants, falls back safely,
 
   const taskId = "tsk_variant_test";
   const source = path.join(base, "assets", `${taskId}.png`);
-  await execute(process.env.FFMPEG_PATH || "ffmpeg", [
-    "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1600x900:duration=1", "-frames:v", "1", source,
-  ], { windowsHide: true, timeout: 30_000 });
+  const ffmpegAvailable = await hasFfmpeg();
+  if (ffmpegAvailable) {
+    await execute(process.env.FFMPEG_PATH || "ffmpeg", [
+      "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1600x900:duration=1", "-frames:v", "1", source,
+    ], { windowsHide: true, timeout: 30_000 });
+  } else {
+    await writeFile(source, "fake-png-bytes");
+  }
   await writeFile(path.join(base, "image-tasks", taskId), "");
 
   const project = await inWorkspace(owner, () => createProject({
@@ -52,21 +66,37 @@ test("resolveImageVariant creates cached downscaled variants, falls back safely,
   }));
 
   await inWorkspace(owner, async () => {
-    const origSize = (await stat(source)).size;
-    const thumb = await resolveImageVariant(taskId, source, "thumb");
-    const preview = await resolveImageVariant(taskId, source, "preview");
-    assert.ok(thumb.type === "image/webp" || thumb.type === "image/jpeg");
-    assert.ok(preview.type === "image/webp" || preview.type === "image/jpeg");
-    assert.ok(thumb.file.startsWith(assetVariantDirectory()));
-    assert.ok((await stat(thumb.file)).size < origSize);
-    assert.ok((await stat(preview.file)).size < origSize);
+    let thumbFile: string;
+    let previewFile: string;
+    if (ffmpegAvailable) {
+      const origSize = (await stat(source)).size;
+      const thumb = await resolveImageVariant(taskId, source, "thumb");
+      const preview = await resolveImageVariant(taskId, source, "preview");
+      assert.ok(thumb.type === "image/webp" || thumb.type === "image/jpeg");
+      assert.ok(preview.type === "image/webp" || preview.type === "image/jpeg");
+      assert.ok(thumb.file.startsWith(assetVariantDirectory()));
+      assert.ok((await stat(thumb.file)).size < origSize);
+      assert.ok((await stat(preview.file)).size < origSize);
+      thumbFile = thumb.file;
+      previewFile = preview.file;
+    } else {
+      // Without ffmpeg (e.g. CI host runner), uncached requests gracefully fall back to the original file,
+      // while pre-existing cached variants are served and cleaned up on project deletion.
+      const fallback = await resolveImageVariant(taskId, source, "thumb");
+      assert.equal(fallback.file, source);
+      await mkdir(assetVariantDirectory(), { recursive: true });
+      thumbFile = path.join(assetVariantDirectory(), `${taskId}.thumb.webp`);
+      previewFile = path.join(assetVariantDirectory(), `${taskId}.preview.webp`);
+      await writeFile(thumbFile, "cached-thumb-webp");
+      await writeFile(previewFile, "cached-preview-webp");
+    }
 
     // Repeat call hits disk cache without error even if ffmpeg is unavailable.
     const previousFfmpeg = process.env.FFMPEG_PATH;
     process.env.FFMPEG_PATH = path.join(root, "missing-ffmpeg");
     try {
       const cached = await resolveImageVariant(taskId, source, "thumb");
-      assert.equal(cached.file, thumb.file);
+      assert.equal(cached.file, thumbFile);
       // Uncached task gracefully falls back to original file when ffmpeg fails.
       const fallbackTask = "tsk_fallback_test";
       const fallbackSource = path.join(base, "assets", `${fallbackTask}.png`);
@@ -80,7 +110,7 @@ test("resolveImageVariant creates cached downscaled variants, falls back safely,
     }
 
     await deleteProject(project.id);
-    await assert.rejects(access(thumb.file));
-    await assert.rejects(access(preview.file));
+    await assert.rejects(access(thumbFile));
+    await assert.rejects(access(previewFile));
   });
 });
