@@ -1,6 +1,6 @@
 import {createReadStream} from 'node:fs'
 import {readFile, stat, mkdtemp, rm, access} from 'node:fs/promises'
-import {createHash, randomBytes} from 'node:crypto'
+import {createHash} from 'node:crypto'
 import {homedir, tmpdir} from 'node:os'
 import {join, resolve, dirname} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
@@ -45,11 +45,12 @@ export function sshConnection(env, key = join(homedir(), '.ssh', 'id_ed25519')) 
   }
 }
 
-export function receiverCommand(mode, transfer, release) {
-  if (!['receive','apply','status'].includes(mode) || !/^[a-f0-9]{32}$/.test(transfer)) throw new Error('无效的镜像传输操作。')
+export function receiverCommand(mode, transfer, release, size = 0, offset = 0) {
+  if (!['offset','receive','apply','status'].includes(mode) || !/^[a-f0-9]{32}$/.test(transfer)) throw new Error('无效的镜像传输操作。')
+  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(offset) || offset < 0 || size < offset) throw new Error('无效的传输偏移量。')
   validateRelease(release)
-  const args = [mode, transfer, release.image, release.imageId, release.archiveSha256].map(value => `'${value}'`).join(' ')
-  const limit = {receive: '40m', apply: '15m', status: '1m'}[mode]
+  const args = [mode, transfer, release.image, release.imageId, release.archiveSha256, size, offset].map(value => `'${value}'`).join(' ')
+  const limit = {receive: '180m', apply: '15m', status: '1m', offset: '1m'}[mode]
   return `timeout --signal=TERM --kill-after=20s ${limit} bash ${receiver} ${args}`
 }
 
@@ -64,7 +65,7 @@ export async function retryConnection(operation, label, {attempts = 4, sleep = m
   }
 }
 
-function execute(program, args, {inputFile, capture = false, onChild} = {}) {
+export function execute(program, args, {inputFile, capture = false, onChild} = {}) {
   return new Promise((done, fail) => {
     const child = spawn(program, args, {shell: false, stdio: [inputFile ? 'pipe' : 'ignore', capture ? 'pipe' : 'inherit', 'inherit']})
     onChild?.(child)
@@ -72,7 +73,7 @@ function execute(program, args, {inputFile, capture = false, onChild} = {}) {
     const started = Date.now()
     if (capture) child.stdout.on('data', data => { output += data.toString(); if (output.length > 65536) child.kill('SIGTERM') })
     if (inputFile) {
-      stream = createReadStream(inputFile.path)
+      stream = createReadStream(inputFile.path, {start: inputFile.offset || 0})
       stream.on('data', data => { sent += data.length })
       stream.on('error', () => child.kill('SIGTERM'))
       child.stdin.on('error', () => stream.destroy())
@@ -80,8 +81,9 @@ function execute(program, args, {inputFile, capture = false, onChild} = {}) {
       timer = setInterval(() => {
         const elapsed = Math.max((Date.now() - started) / 1000, 0.001)
         const rate = sent / elapsed
-        const eta = rate > 0 ? Math.ceil(Math.max(inputFile.size - sent, 0) / rate) : '?'
-        console.log(`镜像传输 ${(sent / 1048576).toFixed(1)}/${(inputFile.size / 1048576).toFixed(1)} MiB (${Math.min(100, sent / inputFile.size * 100).toFixed(0)}%)，平均 ${(rate / 1048576).toFixed(2)} MiB/s，预计剩余 ${eta} 秒`)
+        const total = (inputFile.offset || 0) + sent
+        const eta = rate > 0 ? Math.ceil(Math.max(inputFile.size - total, 0) / rate) : '?'
+        console.log(`镜像传输（已读取送入 SSH，最终以服务端校验为准） ${(total / 1048576).toFixed(1)}/${(inputFile.size / 1048576).toFixed(1)} MiB (${Math.min(100, total / inputFile.size * 100).toFixed(0)}%)，本次平均 ${(rate / 1048576).toFixed(2)} MiB/s，预计剩余 ${eta} 秒`)
       }, 5000)
     }
     child.once('error', () => { clearInterval(timer); stream?.destroy(); fail(new Error(`无法启动 ${program}。`)) })
@@ -100,7 +102,8 @@ async function main() {
   const release = await loadRelease(resolve(values.directory))
   const connection = sshConnection(process.env, values.key)
   await access(connection.key)
-  const transfer = randomBytes(16).toString('hex')
+  // Stable across retries and reruns of the same artifact, never across different archives.
+  const transfer = release.archiveSha256.slice(0, 32)
   const stage = await mkdtemp(join(tmpdir(), `${APP}-release-`))
   let activeChild, aborted = false
   const interrupt = () => { aborted = true; activeChild?.kill('SIGTERM') }
@@ -135,8 +138,14 @@ async function main() {
     await retryConnection(async () => {
       const state = await status()
       if (state !== 'missing') return {code: 0}
-      return ssh(receiverCommand('receive', transfer, release), {inputFile: {path: release.archive, size}})
-    }, '上传镜像')
+      const result = await ssh(receiverCommand('offset', transfer, release, size), {capture: true})
+      if (result.code !== 0) return result
+      if (!/^\d+$/.test(result.stdout)) throw new Error('服务器返回了无效的续传位置。')
+      const offset = Number(result.stdout)
+      if (!Number.isSafeInteger(offset) || offset > size) throw new Error('服务器续传位置超出归档大小。')
+      console.log(`服务端已保留 ${(offset / 1048576).toFixed(1)}/${(size / 1048576).toFixed(1)} MiB，从此位置继续上传。`)
+      return ssh(receiverCommand('receive', transfer, release, size, offset), {inputFile: {path: release.archive, size, offset}})
+    }, '上传镜像', {retryCodes: [255, 75, 124, 65]})
     let interruptions = 0
     const applyStarted = Date.now()
     while (true) {

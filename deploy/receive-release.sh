@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Receive a gzip-compressed docker-save archive, then apply it in a separate call.
-# Usage: receive-release.sh receive|apply|status TRANSFER_ID IMAGE IMAGE_ID ARCHIVE_SHA
+# Usage: receive-release.sh offset|receive|apply|status TRANSFER_ID IMAGE IMAGE_ID ARCHIVE_SHA SIZE OFFSET
 set -Eeuo pipefail
 umask 077
 APP=video-studio
 DIR=/opt/projects/$APP
-[[ $# -eq 5 ]] || { echo 'Usage: receive-release.sh receive|apply|status TRANSFER_ID IMAGE IMAGE_ID ARCHIVE_SHA' >&2; exit 64; }
+[[ $# -eq 7 ]] || { echo 'Usage: receive-release.sh offset|receive|apply|status TRANSFER_ID IMAGE IMAGE_ID ARCHIVE_SHA SIZE OFFSET' >&2; exit 64; }
 mode=$1 transfer_id=$2 image=$3 image_id=$4 archive_sha=$5
-[[ "$mode" == receive || "$mode" == apply || "$mode" == status ]] || { echo 'Unexpected receiver mode' >&2; exit 64; }
+size=$6 offset=$7
+[[ "$size" =~ ^[0-9]{1,15}$ && "$offset" =~ ^[0-9]{1,15}$ && "$offset" -le "$size" ]] || { echo 'Invalid archive size or offset' >&2; exit 64; }
+[[ "$mode" == offset || "$mode" == receive || "$mode" == apply || "$mode" == status ]] || { echo 'Unexpected receiver mode' >&2; exit 64; }
 [[ "$transfer_id" =~ ^[a-f0-9]{32}$ ]] || { echo 'Unexpected transfer ID' >&2; exit 64; }
 [[ "$image" =~ ^${APP}:sha256-([a-f0-9]{64})$ ]] || { echo 'Unexpected image reference' >&2; exit 64; }
 [[ "$image_id" == "sha256:${BASH_REMATCH[1]}" && "$archive_sha" =~ ^[a-f0-9]{64}$ ]] || { echo 'Unexpected image ID or archive checksum' >&2; exit 64; }
@@ -72,8 +74,8 @@ mkdir -p deploy/releases
 mkdir -p -- "$stage"
 chmod 700 -- "$stage"
 
-if [[ "$mode" == receive ]]; then
-  # Pin the metadata briefly; parallel retry uploads get independent partial files.
+if [[ "$mode" == receive || "$mode" == offset ]]; then
+  # Hold a transfer lock through the upload so retries cannot append concurrently.
   exec 8>"$stage/.metadata.lock"
   flock -w 10 8 || { echo 'Transfer metadata is busy' >&2; exit 75; }
   if [[ -f "$stage/metadata" ]]; then
@@ -82,16 +84,19 @@ if [[ "$mode" == receive ]]; then
     printf '%s\n' "$expected_metadata" > "$stage/metadata.tmp.$$"
     mv -- "$stage/metadata.tmp.$$" "$stage/metadata"
   fi
-  flock -u 8
-  exec 8>&-
-  partial=$(mktemp "$stage/image.tar.gz.partial.$$.XXXXXXXX")
-  cleanup_receive() { rm -f -- "$partial"; }
-  trap cleanup_receive EXIT
+  partial="$stage/image.tar.gz.partial"
+  [[ ! -L "$partial" ]] || { echo 'Partial archive must not be a symlink' >&2; exit 64; }
+  touch -- "$partial"
+  actual=$(stat -c %s "$partial")
+  [[ "$actual" -le "$size" ]] || { echo 'Partial archive exceeds expected size' >&2; exit 65; }
+  if [[ "$mode" == offset ]]; then printf '%s\n' "$actual"; exit 0; fi
+  [[ "$actual" -eq "$offset" ]] || { echo 'Resume offset changed; query again' >&2; exit 75; }
   trap 'exit 130' INT
   trap 'exit 143' TERM HUP
-  # A lost SSH connection or stalled sender cannot retain a partial indefinitely.
-  timeout --foreground 2400s cat > "$partial"
-  printf '%s  %s\n' "$archive_sha" "$partial" | sha256sum --check --status || { echo 'Received archive checksum does not match' >&2; exit 65; }
+  # Keep partial data after disconnects; never deploy before full checksum validation.
+  timeout --foreground 10800s cat >> "$partial"
+  [[ "$(stat -c %s "$partial")" -eq "$size" ]] || { echo 'Incomplete archive retained for resume' >&2; exit 75; }
+  printf '%s  %s\n' "$archive_sha" "$partial" | sha256sum --check --status || { rm -f -- "$partial"; echo 'Archive checksum mismatch; partial discarded for a clean retry' >&2; exit 65; }
   mv -- "$partial" "$archive"
   printf '%s\n' "$archive_sha" > "$stage/received.tmp.$$"
   mv -- "$stage/received.tmp.$$" "$stage/received"
@@ -135,4 +140,13 @@ bash deploy/deploy.sh "$image"
 application_healthy || { echo 'Release did not reach the expected healthy state' >&2; exit 1; }
 printf '%s\n' "$expected_metadata" > "$stage/applied.tmp.$$"
 mv -- "$stage/applied.tmp.$$" "$stage/applied"
+# Preserve the current and previous release tags for rollback, as in GHCR deployment.
+keep_cur=$(cat deploy/current-image)
+keep_prev=$(cat deploy/previous-image 2>/dev/null || true)
+while IFS= read -r tag; do
+  if [[ "$tag" != *'<none>'* && "$tag" != "$keep_cur" && "$tag" != "$keep_prev" ]]; then
+    docker rmi "$tag" >/dev/null 2>&1 || true
+  fi
+done < <(docker images --format '{{.Repository}}:{{.Tag}}' video-studio)
+docker image prune -f >/dev/null 2>&1 || true
 printf 'deployed\n'
