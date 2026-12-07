@@ -1,3 +1,4 @@
+import { withWorkspaceMutation } from "@/lib/workspace-mutation";
 import { workspaceRoot } from "@/lib/studio-data";
 import { studioRoute } from "@/lib/session";
 import { spawn } from "node:child_process";
@@ -14,7 +15,7 @@ import type { CoverProps } from "@/remotion/FinalVideo";
 export const runtime = "nodejs";
 
 /** Renders the Douyin publish covers (3:4 portrait and 4:3 landscape) from one shot image. */
-export const POST = studioRoute(async function POST(request: Request) {
+export const POST = studioRoute((request: Request) => withWorkspaceMutation(async () => {
   try {
     const { projectId } = await request.json();
     if (typeof projectId !== "string") throw new Error("缺少项目。");
@@ -54,4 +55,4 @@ export const POST = studioRoute(async function POST(request: Request) {
       throw error;
     }
   } catch (error) { return errorResponse(error); }
-});
+}));

@@ -4,12 +4,13 @@ import { densityChars, parseModelJson, repairNarration, storyboardMessages, vali
 import { STORYBOARD_IDLE_MS, STORYBOARD_TIMEOUT_MS } from "./storyboard-timeout";
 import { styleBrief } from "./visual-styles";
 import { packLooks, packOf } from "./style-packs";
+import { isStoryboardModel } from "./storyboard-models";
 
 type Message = { role: string; content: string };
 type Progress = (chars: number, content: string, thinking: number) => void;
 
 /** Streams the completion when the provider supports SSE, reporting progress; falls back to plain JSON. */
-async function chat(messages: Message[], onProgress: Progress, signal: AbortSignal) {
+async function chat(messages: Message[], onProgress: Progress, signal: AbortSignal, model: string) {
   const idle = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const resetIdleTimer = () => {
@@ -22,7 +23,7 @@ async function chat(messages: Message[], onProgress: Progress, signal: AbortSign
     const response = await providerFetch(toapisUrl("/chat/completions"), {
       method: "POST",
       headers: { Authorization: `Bearer ${requiredEnv("TOAPIS_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: process.env.TOAPIS_TEXT_MODEL || "deepseek-v4-pro", messages, stream: true }),
+      body: JSON.stringify({ model, messages, stream: true }),
       signal: AbortSignal.any([signal, idle.signal]),
     }, STORYBOARD_TIMEOUT_MS);
     if (!response.headers.get("content-type")?.includes("text/event-stream")) {
@@ -73,6 +74,10 @@ async function chat(messages: Message[], onProgress: Progress, signal: AbortSign
 export async function storyboardResponse(request: Request) {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return Response.json({ error: "请求格式不正确。" }, { status: 400 }); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ error: "请求格式不正确。" }, { status: 400 });
+  if (body.storyboardModel !== undefined && !isStoryboardModel(body.storyboardModel)) return Response.json({ error: "请选择支持的分镜模型。" }, { status: 400 });
+  // Legacy API callers without a selection retain the server's configured model.
+  const model = body.storyboardModel as string | undefined ?? (process.env.TOAPIS_TEXT_MODEL || "deepseek-v4-pro");
   const encoder = new TextEncoder();
   const cancelled = new AbortController();
   const totalTimeout = AbortSignal.timeout(STORYBOARD_TIMEOUT_MS);
@@ -102,7 +107,7 @@ export async function storyboardResponse(request: Request) {
               try { const value: unknown = JSON.parse(match[1]); return typeof value === "string" ? [value] : []; } catch { return []; }
             });
             send({ type: "progress", phase: chars ? "writing" : "planning", stage: chars ? attempt ? "正在按校验意见重写" : "正在编写分镜" : "正在规划镜头，尚未输出分镜", elapsedSeconds: Math.round((Date.now() - started) / 1000), chars, shots: narrations.length, drafts: narrations.slice(-3).map(narration => narration.slice(0, 280)), targetShots });
-          }, signal);
+          }, signal, model);
           send({ type: "progress", phase: "validating", stage: "正在校验旁白完整性与分镜格式", elapsedSeconds: Math.round((Date.now() - started) / 1000), shots: 0, targetShots });
           let parsed: unknown;
           try { parsed = parseModelJson(content); } catch { problems = ["输出不是合法JSON。"]; }

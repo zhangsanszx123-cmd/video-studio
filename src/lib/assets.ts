@@ -3,6 +3,11 @@ import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/pro
 import path from "node:path";
 import { workspaceRoot } from "./studio-data";
 import { IMAGE_DOWNLOAD_MS, IMAGE_PROVIDER_QUERY_MS } from "./image-timeouts";
+import { withLock } from "./lock";
+
+export function withImageAssetMutation<T>(id: string, run: () => Promise<T>) {
+  return withLock(`image-asset:${workspaceRoot()}:${validTaskId(id)}`, run);
+}
 
 export const assetDirectory = () => path.join(workspaceRoot(), "assets");
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -47,11 +52,15 @@ export async function cacheImageAsset(taskId: string, remoteUrl: string) {
     if (size > MAX_IMAGE_BYTES) { await reader.cancel(); throw new Error("分镜图不能超过20MB。"); }
     pieces.push(Buffer.from(value));
   }
-  await mkdir(assetDirectory(), { recursive: true });
-  const target = path.join(assetDirectory(), `${taskId}.${extensions[type]}`);
-  await writeFile(`${target}.tmp`, Buffer.concat(pieces));
-  await rename(`${target}.tmp`, target);
-  return target;
+  return withImageAssetMutation(taskId, async () => {
+    // Deletion can revoke this task while the provider download is in flight.
+    await access(imageTaskMarker(taskId)).catch(() => { throw new Error("图片所属项目已删除，已停止下载。"); });
+    await mkdir(assetDirectory(), { recursive: true });
+    const target = path.join(assetDirectory(), `${taskId}.${extensions[type]}`);
+    await writeFile(`${target}.tmp`, Buffer.concat(pieces));
+    await rename(`${target}.tmp`, target);
+    return target;
+  });
 }
 
 type ProviderTask = { status?: string; progress?: number; result?: { data?: { url?: string }[] } };

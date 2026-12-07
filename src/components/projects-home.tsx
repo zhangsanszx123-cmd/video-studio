@@ -2,8 +2,7 @@
 import Link from "next/link";
 import HotNavLink from "./hot-nav-link";
 import { useEffect,useRef,useState } from "react";
-import { useRouter } from "next/navigation";
-import { defaultConfig,projectSteps,type Project } from "@/lib/projects";
+import { defaultConfig,isProjectId,projectSteps,type Project } from "@/lib/projects";
 
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
 function stageOf(p:Project){if(p.finalVideoId)return {label:"已成片",value:3};if(!p.shots.length)return {label:p.text.trim()?"待拆分镜":"待写文案",value:p.text.trim()?.5:0};const done=Object.keys(p.tasks).length/p.shots.length;return {label:p.step===3?"待合成":"制作分镜",value:1+Math.min(1,done)};}
@@ -24,7 +23,7 @@ async function importLegacy({board,draft}:Legacy):Promise<Project>{
 export default function Projects({account}: {account: {legacyWorkspace: boolean} | null}){
   const signedIn=account!==null;
   const legacyWorkspace=account?.legacyWorkspace??false;
-  const router=useRouter();const started=useRef(false);const [projects,setProjects]=useState<Project[]>([]),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[query,setQuery]=useState(""),[error,setError]=useState("");
+  const started=useRef(false),createPending=useRef(false);const [projects,setProjects]=useState<Project[]>([]),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[query,setQuery]=useState(""),[error,setError]=useState("");
   const [hasLegacy,setHasLegacy]=useState(false);
   useEffect(()=>{if(!signedIn||started.current)return;started.current=true;(async()=>{
     try{
@@ -41,9 +40,24 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
     setError("");
     try{const p=await importLegacy(legacy);setProjects(list=>[p,...list]);}catch(e){setError(e instanceof Error?e.message:"导入失败。");}
   }
-  async function create(){if(creating)return;setCreating(true);setError("");try{const r=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:`新项目 ${projects.length+1}`})});const p=await r.json();if(!r.ok)throw new Error(p.error);router.push(`/projects/${p.id}/setup`);}catch(e){setError(e instanceof Error?e.message:"创建项目失败。");setCreating(false);}}
+  async function create(){
+    if(createPending.current)return;
+    createPending.current=true;setCreating(true);setError("");
+    try{
+      const r=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:`新项目 ${projects.length+1}`}),signal:AbortSignal.timeout(30_000)});
+      const p=await r.json();
+      if(!r.ok)throw new Error(p.error||"创建项目失败。");
+      if(typeof p.id!=="string"||!isProjectId(p.id))throw new Error("项目返回格式不正确，请刷新列表确认创建结果。");
+      setProjects(list=>[p,...list]);
+      // Start a full navigation: a stalled client router must not strand a saved project on the home page.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- intentionally reload after creation to recover from the observed stalled client router
+      window.location.assign(`/projects/${p.id}/setup`);
+    }catch(e){
+      setError(e instanceof Error&&e.name==="TimeoutError"?"创建请求等待超时，项目可能已保存。请先刷新列表确认，避免重复创建。":e instanceof Error?e.message:"创建项目失败。");
+    }finally{createPending.current=false;setCreating(false);}
+  }
   async function remove(p:Project){
-    if(!window.confirm(`永久删除项目“${p.meta?.title||p.name}”？\n${p.shots.length} 个镜头${p.finalVideoId?"，含已生成的成片记录":""}。\n删除后无法恢复。`))return;
+    if(!window.confirm(`永久删除项目“${p.meta?.title||p.name}”？\n将同时清理该项目独占的图片、配音、音乐、音效、成片、封面及渲染文件。\n其他项目仍引用的文件和生图计费保护记录会保留。\n删除后无法恢复。`))return;
     setError("");
     try{const r=await fetch(`/api/projects/${p.id}`,{method:"DELETE"});if(!r.ok&&r.status!==404)throw new Error((await r.json().catch(()=>({}))).error||"删除失败。");try{localStorage.removeItem(`yingke-project-draft:${p.id}`);}catch{}setProjects(list=>list.filter(x=>x.id!==p.id));}
     catch(e){setError(e instanceof Error?e.message:"删除失败。");}

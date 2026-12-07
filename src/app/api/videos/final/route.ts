@@ -1,3 +1,4 @@
+import { withWorkspaceMutation } from "@/lib/workspace-mutation";
 import { renderSignature } from "@/lib/render-signature";
 import { captionFontPath } from "@/lib/caption-fonts";
 import { workspaceRoot } from "@/lib/studio-data";
@@ -25,7 +26,7 @@ import { activeJobs, activeRenderCount, jobPath, renderDirectory, writeJob, type
 export const runtime = "nodejs";
 const MAX_RENDERS = Math.max(1, Math.min(2, Number(process.env.MAX_ACTIVE_RENDERS) || 2));
 
-export const POST = studioRoute(async function POST(request: Request) {
+export const POST = studioRoute((request: Request) => withWorkspaceMutation(async () => {
   try {
     const { projectId } = await request.json();
     if (typeof projectId !== "string") throw new Error("缺少项目。");
@@ -103,4 +104,4 @@ export const POST = studioRoute(async function POST(request: Request) {
       throw error;
     }
   } catch (error) { return errorResponse(error); }
-});
+}));

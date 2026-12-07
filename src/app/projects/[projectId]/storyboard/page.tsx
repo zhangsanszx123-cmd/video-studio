@@ -10,6 +10,7 @@ import { api, imageDone, message, streamStoryboard, useImageTasks, type Storyboa
 import type { Shot } from "@/lib/contracts";
 import type { StoryMeta } from "@/lib/contracts";
 import { plainText } from "@/lib/storyboard";
+import { normalizeStoryboardModel, storyboardModels } from "@/lib/storyboard-models";
 import { previewProps } from "@/lib/preview";
 import { packOf } from "@/lib/style-packs";
 import { charsPerSecond, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
@@ -62,7 +63,7 @@ export default function Storyboard() {
     if (project.shots.length && !window.confirm("重新拆分会替换当前全部分镜和画面，确定继续？")) return;
     setSplitting(true); setNotice(""); setProgress(null);
     try {
-      const data = await streamStoryboard<{ shots: Shot[]; meta: StoryMeta; repairedShots?: number[] }>({ text: project.text, ...project.config }, setProgress);
+      const data = await streamStoryboard<{ shots: Shot[]; meta: StoryMeta; repairedShots?: number[] }>({ text: project.text, ...project.config, storyboardModel: normalizeStoryboardModel(project.config.storyboardModel) }, setProgress);
       update({ shots: data.shots, meta: data.meta, tasks: {}, staleImages: [], speechStale: true, coverUrl: "", finalVideoId: "", step: 2 });
       const repaired = data.repairedShots?.length ? `模型旁白与原文有出入，镜头 ${data.repairedShots.join("、")} 已按原文自动修正，请检查这些镜头的画面描述是否仍然匹配。` : "";
       setNotice(`已拆成 ${data.shots.length} 个镜头，可逐镜修改，或直接点底部“一键生成成片”。${repaired}`);
@@ -138,7 +139,8 @@ export default function Storyboard() {
   return <div className={`page storyboard-page ${project.shots.length ? "has-shots" : ""}`}>
     <div className="page-head setup-heading storyboard-heading">
       <span className="setup-step-mark" aria-hidden="true">02</span><h1>分镜<span className="setup-title-accent">制作</span></h1><p>专注每一个镜头。</p>
-      <div className="head-actions"><button className="workbench-config-icon" aria-label="全片设定" title="全片设定" onClick={() => settings.current?.showModal()}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /><circle cx="8" cy="6" r="2" fill="var(--bg)" /><circle cx="16" cy="12" r="2" fill="var(--bg)" /><circle cx="10" cy="18" r="2" fill="var(--bg)" /></svg></button>
+      <div className="head-actions"><button className="workbench-config-icon" aria-label="全片设定" title="全片设定" onClick={() => settings.current?.showModal()}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /><circle cx="8" cy="6" r="2" fill="var(--bg)" /><circle cx="16" cy="12" r="2" fill="var(--bg)" /><circle cx="10" cy="18" r="2" fill="var(--bg)" /></svg><span>????</span></button>
+      <label className="storyboard-model-picker"><span>分镜模型</span><select className="input" disabled={busy} value={normalizeStoryboardModel(project.config.storyboardModel)} onChange={e => update(p => ({ config: { ...p.config, storyboardModel: normalizeStoryboardModel(e.target.value) } }))}>{storyboardModels.map(model => <option key={model.id} value={model.id}>{model.label}</option>)}</select></label>
       <button className="button ghost" disabled={busy || !project.text.trim()} onClick={split}>{splitting ? "正在拆分…" : project.shots.length ? "重新拆分" : "拆分分镜"}</button>
       {!!project.shots.length && <>
         <button className="button secondary" disabled={busy || !missing.length} onClick={() => generate(missing)}>补齐画面{missing.length ? ` (${missing.length})` : ""}</button>

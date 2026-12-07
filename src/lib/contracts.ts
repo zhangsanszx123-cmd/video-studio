@@ -1,5 +1,6 @@
 import type { SfxSlot } from "./sfx";
 import type { CaptionFont } from "./caption-fonts";
+import type { StoryboardModel } from "./storyboard-models";
 export const shotTypes = ["特写", "近景", "中景", "全景", "大远景"] as const;
 export const motionOptions = { push: "快速推进", pull: "拉远揭示", left: "向左平移", right: "向右平移", up: "向上摇移", orbit: "旋转推进", impact: "冲击推进" } as const;
 export const transitionOptions = { cut: "硬切", flash: "闪白", whip: "甩镜", zoom: "缩放冲击", glitch: "故障", fade: "淡化" } as const;
@@ -24,6 +25,7 @@ export type Shot = {
   emphasis?: string;
 };
 export type StudioConfig = {
+  storyboardModel?: StoryboardModel;
   ratio: "9:16" | "16:9"; pace: "紧凑" | "标准"; style: string;
   shotDensity?: "精简" | "标准" | "细致"; imageResolution?: "1k" | "2k" | "4k";
   platform?: Platform; genre?: Genre;

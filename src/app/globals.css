@@ -676,6 +676,9 @@ body:has(.setup-page) { scrollbar-width: none; }
 .storyboard-heading .runner-compact .runner-steps { display: none; }
 .storyboard-heading .runner-actions .button.primary { background: #b98aff; color: #180d2b; }
 .storyboard-heading .head-actions { flex-wrap: wrap; }
+.storyboard-model-picker { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.storyboard-model-picker > span { white-space: nowrap; color: var(--muted); }
+.storyboard-model-picker select { width: auto; max-width: 100%; min-height: 44px; }
 .storyboard-heading .runner-compact .runner-progress, .storyboard-heading .runner-compact > .field-error { flex-basis: 100%; }
 /* Quiet editing surfaces; reveal boundaries only during interaction. */
 .workbench-card .shot-content .shot-controls,
@@ -788,7 +791,7 @@ body:has(.setup-page) { scrollbar-width: none; }
   .workbench-global-settings { width: calc(100vw - 24px); padding: 20px; }
   .workbench-global-settings .story-meta { grid-template-columns: 1fr; gap: 14px; }
 }
-.workbench-config-icon { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; color: #aaa5b9; background: transparent; border: 0; border-radius: 9px; cursor: pointer; transition: color var(--fast), background var(--fast); }
+.workbench-config-icon { min-height: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; font-size: 13px; color: #aaa5b9; background: transparent; border: 0; border-radius: 9px; cursor: pointer; transition: color var(--fast), background var(--fast); }
 .workbench-config-icon:hover { color: #d5c2ff; background: #b98aff12; }
 .workbench-config-icon:focus-visible { outline: 2px solid #a18aff; outline-offset: 2px; }
 

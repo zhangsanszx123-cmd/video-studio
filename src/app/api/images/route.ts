@@ -1,3 +1,4 @@
+import { withWorkspaceMutation } from "@/lib/workspace-mutation";
 import { studioRoute } from "@/lib/session";
 import { rememberImageTask } from "@/lib/assets";
 import { errorResponse, providerFetch, requiredEnv, toapisUrl, validText } from "@/lib/providers";
@@ -6,7 +7,7 @@ import { styleBrief } from "@/lib/visual-styles";
 import { submitImageOnce } from "@/lib/image-submissions";
 import { getProject } from "@/lib/project-store";
 export const runtime = "nodejs";
-export const POST = studioRoute(async function POST(request: Request) {
+export const POST = studioRoute((request: Request) => withWorkspaceMutation(async () => {
   try {
     const body = await request.json();
     const project = await getProject(body.projectId);
@@ -40,4 +41,4 @@ export const POST = studioRoute(async function POST(request: Request) {
     await rememberImageTask(id);
     return Response.json({ id, message: "图片任务已提交，生成完成后会自动显示在分镜右侧。" });
   } catch (error) { return errorResponse(error); }
-});
+}));

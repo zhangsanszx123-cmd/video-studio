@@ -12,5 +12,8 @@ export const DELETE = studioRoute(async function DELETE(request:Request,context:
     if(new URL(request.url).searchParams.get("discard")==="1"){if(!(await discardEmptyProject(id)))return Response.json({error:"项目已有内容，不能直接丢弃。"},{status:409});}
     else await deleteProject(id);
     return new Response(null,{status:204});
-  }catch{return Response.json({error:"项目不存在或已删除。"},{status:404});}
+  }catch(error){
+    if((error as NodeJS.ErrnoException).code==="ENOENT")return Response.json({error:"项目不存在或已删除。"},{status:404});
+    return Response.json({error:error instanceof Error?error.message:"删除清理失败，请重试。"},{status:409});
+  }
 });

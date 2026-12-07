@@ -1,6 +1,7 @@
 import { NEW_PROJECT_SPEED, normalizeSpeed } from "./script-check";
 import { normalizeCaptionFont } from "./caption-fonts";
 import { normalizeNarrationVolume } from "./audio-volume";
+import { normalizeStoryboardModel } from "./storyboard-models";
 import { sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
@@ -48,6 +49,7 @@ export function normalizeConfig(value:unknown):StudioConfig{
   const c={...defaultConfig,...(value&&typeof value==="object"?value:{})} as StudioConfig;
   if(!platforms.includes(c.platform as never))c.platform=defaultConfig.platform;
   if(!genres.includes(c.genre as never))c.genre=defaultConfig.genre;
+  c.storyboardModel=normalizeStoryboardModel(c.storyboardModel);
   // Read the stored value, not the merged default: projects saved before speed existed were voiced at 1.0x.
   c.speechSpeed=normalizeSpeed((value as {speechSpeed?:unknown}|null)?.speechSpeed);
   return c;
