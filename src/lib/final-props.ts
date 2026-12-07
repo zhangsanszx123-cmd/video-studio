@@ -1,5 +1,5 @@
 import type { CaptionStyle, Motion, RenderSettings, Shot, ShotType, StoryMeta, TransitionKind } from "./contracts";
-import { sfxBaseGain, type SfxName } from "./sfx";
+import { resolveSfxEnabled, slotOf, sfxBaseGain, type SfxEnabled, type SfxName } from "./sfx";
 import type { TimedWord } from "./subtitles";
 import { alignShots, kineticCaptions, spanTimes, type KineticCaption } from "./timeline";
 import { packLooks, packOf, type Pack } from "./style-packs";
@@ -54,24 +54,26 @@ const POP_ROTATION = ["pop", "pop2", "pop3"] as const;
  * through pitch variants, and cues that land on speech are lowered so they never cover the voice.
  * Quiet stretches are left between effects, giving transitions priority over keywords.
  */
-export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string; opening?: boolean; endingFrame?: number; groups?: Partial<SfxGroups>; speech?: [number, number][] }): SfxCue[] {
+export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption[]; src: (name: SfxName) => string; opening?: boolean; endingFrame?: number; groups?: Partial<SfxGroups>; enabled?: Partial<SfxEnabled>; speech?: [number, number][] }): SfxCue[] {
   const groups: SfxGroups = { transition: true, keyword: true, opening: true, ending: true, ...options.groups };
+  const enabled = (name: SfxName) => options.enabled?.[slotOf(name)] !== false;
   const transitions: Omit<SfxCue, "src">[] = [];
   if (groups.transition) for (const shot of shots.slice(1)) {
     const moving = shot.transition === "whip" || shot.transition === "zoom";
-    const name: SfxName | undefined = moving ? "whoosh" : shot.transition === "flash" ? "shimmer" : shot.transition === "glitch" ? "glitch" : shot.motion === "impact" ? "thud" : undefined;
-    if (!name) continue;
+    const gentle = (shot.transition === "cut" || shot.transition === "fade") && shot.motion !== "impact";
+    const name: SfxName | undefined = moving || gentle ? "whoosh" : shot.transition === "flash" ? "shimmer" : shot.transition === "glitch" ? "glitch" : shot.motion === "impact" ? "thud" : undefined;
+    if (!name || !enabled(name)) continue;
     const frame = moving ? shot.from - 8 : shot.from;
     const previous = transitions.at(-1);
     if (frame < 0 || (previous && frame - previous.frame < TRANSITION_SFX_GAP)) continue;
-    transitions.push({ name, frame });
+    transitions.push({ name, frame, ...(gentle ? { gain: .65 } : {}) });
   }
   const cues: Omit<SfxCue, "src">[] = [...transitions];
   // The hook text punches in on frame 0; give it an impact hit and keep keyword pops out of its way.
-  const opening = !!options.opening && groups.opening;
+  const opening = !!options.opening && groups.opening && enabled("hit");
   if (opening) cues.push({ name: "hit", frame: 0, gain: OPENING_GAIN });
   let previousKeyword = -Infinity, popIndex = 0;
-  if (groups.keyword) for (const caption of options.captions ?? []) {
+  if (groups.keyword && enabled("pop")) for (const caption of options.captions ?? []) {
     for (const word of caption.words) {
       if (!word.keywordStart) continue;
       const frame = Math.ceil(word.start * FPS);
@@ -82,7 +84,7 @@ export function sfxCues(shots: FinalShot[], options: { captions?: KineticCaption
       previousKeyword = frame;
     }
   }
-  if (groups.ending && options.endingFrame !== undefined) cues.push({ name: "ding", frame: options.endingFrame + 6, gain: ENDING_GAIN });
+  if (groups.ending && enabled("ding") && options.endingFrame !== undefined) cues.push({ name: "ding", frame: options.endingFrame + 6, gain: ENDING_GAIN });
   const spoken = (frame: number) => (options.speech ?? []).some(([start, end]) => frame / FPS >= start && frame / FPS <= end);
   return cues.sort((a, b) => a.frame - b.frame).map(cue => {
     const ducked = cue.frame > 0 && cue.name !== "ding" && spoken(cue.frame) ? SPEECH_DUCK : 1;
@@ -216,7 +218,18 @@ export function buildFinalProps(input: {
     emphases: look.emphasis ? emphasisCues(shots, words, hook ? look.hookSeconds : 0) : [],
   } : {};
   const watermark = render.watermark?.trim();
-  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook, endingFrame: endCardFrames > 0 ? speechFrames : undefined, speech: captions.map(c => [c.start, c.end]), groups: { transition: render.sfxTransition, keyword: render.sfxKeyword, opening: render.sfxOpening, ending: render.sfxEnding } }) : [];
+  const enabled = resolveSfxEnabled(render);
+  const sfx = render.sfx && input.sfxSrc ? sfxCues(finalShots, { captions, src: input.sfxSrc, opening: !!hook, endingFrame: endCardFrames > 0 ? speechFrames : undefined, speech: captions.map(c => [c.start, c.end]), enabled, groups: { keyword: false } }) : [];
+  // Sound follows visible key sentences, independently of the selected visual style.
+  if (enabled.pop && render.sfx && input.sfxSrc) {
+    for (const cue of packed.emphases ?? []) {
+      const frame = Math.ceil(cue.start * FPS);
+      // Replace any nearby effect so a title arrival never doubles the sound on the same beat.
+      for (let i = sfx.length - 1; i >= 0; i--) if (Math.abs(sfx[i].frame - frame) < FPS * .25) sfx.splice(i, 1);
+      sfx.push({ name: "pop", frame, src: input.sfxSrc("pop"), gain: .65 * SPEECH_DUCK });
+    }
+    sfx.sort((a, b) => a.frame - b.frame);
+  }
   return {
     sfx, sfxVolume: render.sfxVolume,
     ratio, durationInFrames: speechFrames + endCardFrames, shots: finalShots, captions,

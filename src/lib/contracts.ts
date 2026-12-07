@@ -38,8 +38,10 @@ export type RenderSettings = {
   captionStyle: CaptionStyle; captionSize: number; captionPosition: number;
   bgmId?: string; bgmVolume: number; showHook: boolean; showEndCard: boolean; showProgress: boolean;
   sfx: boolean; sfxVolume: number;
-  /** Per-category switches under the master `sfx` toggle. */
+  /** Legacy category switches, retained for saved-project migration. */
   sfxTransition: boolean; sfxKeyword: boolean; sfxOpening: boolean; sfxEnding: boolean;
+  /** Independent switches, one per sound in the shared library. */
+  sfxEnabled?: Partial<Record<SfxSlot, boolean>>;
   /** User-uploaded replacements for built-in effects, keyed by slot. */
   sfxCustom?: Partial<Record<SfxSlot, string>>;
   /** Fixed corner text such as a disclaimer; empty hides it. */

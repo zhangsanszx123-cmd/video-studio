@@ -17,11 +17,11 @@ export const packLooks: Record<Pack, PackLook> = {
   warm: { transition: "fade", transitionFrames: 15, hook: "white", hookSeconds: 1.8, emphasis: true },
 };
 
-const PACK_KEYS = ["captionStyle", "captionSize", "captionPosition", "showHook", "showProgress", "showEndCard", "sfxTransition", "sfxKeyword", "sfxOpening", "sfxEnding", "watermark"] as const;
+const PACK_KEYS = ["captionStyle", "captionSize", "captionPosition", "showHook", "showProgress", "showEndCard", "watermark"] as const;
 type PackRender = Pick<RenderSettings, typeof PACK_KEYS[number]>;
 const packRender: Record<Pack, PackRender> = {
-  comic: { captionStyle: "comic", captionSize: 62, captionPosition: 89, showHook: true, showProgress: false, showEndCard: false, sfxTransition: false, sfxKeyword: false, sfxOpening: true, sfxEnding: false, watermark: "仅代表个人观点，无任何不良导向" },
-  warm: { captionStyle: "soft", captionSize: 70, captionPosition: 92, showHook: true, showProgress: false, showEndCard: false, sfxTransition: false, sfxKeyword: false, sfxOpening: true, sfxEnding: false, watermark: "视频含AI生成内容" },
+  comic: { captionStyle: "comic", captionSize: 62, captionPosition: 89, showHook: true, showProgress: false, showEndCard: false, watermark: "仅代表个人观点，无任何不良导向" },
+  warm: { captionStyle: "soft", captionSize: 70, captionPosition: 92, showHook: true, showProgress: false, showEndCard: false, watermark: "视频含AI生成内容" },
 };
 const packDensity: Record<Pack, NonNullable<StudioConfig["shotDensity"]>> = { comic: "精简", warm: "标准" };
 

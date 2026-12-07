@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import HotNavLink from "./hot-nav-link";
-import { useEffect,useRef,useState } from "react";
+import SiteHeader from "./site-header";
+import { useEffect,useRef,useState,type ReactNode } from "react";
 import { defaultConfig,isProjectId,projectSteps,type Project } from "@/lib/projects";
 
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -20,11 +20,12 @@ async function importLegacy({board,draft}:Legacy):Promise<Project>{
   return migrated;
 }
 
-export default function Projects({account}: {account: {legacyWorkspace: boolean} | null}){
+export default function Projects({account,showcase}: {account: {legacyWorkspace: boolean} | null;showcase?:ReactNode}){
   const signedIn=account!==null;
   const legacyWorkspace=account?.legacyWorkspace??false;
   const started=useRef(false),createPending=useRef(false);const [projects,setProjects]=useState<Project[]>([]),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[query,setQuery]=useState(""),[error,setError]=useState("");
   const [hasLegacy,setHasLegacy]=useState(false);
+  const [sharing,setSharing]=useState<string|null>(null);
   useEffect(()=>{if(!signedIn||started.current)return;started.current=true;(async()=>{
     try{
       const legacy=legacyWorkspace?readLegacy():null;setHasLegacy(!!legacy);
@@ -62,16 +63,20 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
     try{const r=await fetch(`/api/projects/${p.id}`,{method:"DELETE"});if(!r.ok&&r.status!==404)throw new Error((await r.json().catch(()=>({}))).error||"删除失败。");try{localStorage.removeItem(`yingke-project-draft:${p.id}`);}catch{}setProjects(list=>list.filter(x=>x.id!==p.id));}
     catch(e){setError(e instanceof Error?e.message:"删除失败。");}
   }
+  async function share(p:Project){
+    if(sharing)return;
+    setSharing(p.id);setError("");
+    try{
+      const r=await fetch(`/api/projects/${p.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({isPublic:!p.isPublic,revision:p.revision??0})});
+      const saved=await r.json();if(!r.ok)throw new Error(saved.error||"公开设置保存失败。");
+      setProjects(list=>list.map(item=>item.id===p.id?saved:item));
+    }catch(e){setError(e instanceof Error?e.message:"公开设置保存失败。");}
+    finally{setSharing(null);}
+  }
   const filtered=projects.filter(p=>`${p.name} ${p.text} ${p.meta?.title||""}`.includes(query.trim()));
   const href=(p:Project)=>`/projects/${p.id}/${projectSteps[(p.shots.length?p.step:1)-1].slug}`;
   return <div className="app-shell home">
-    <header className="app-header"><Link className="brand" href="/"><span className="brand-mark" aria-hidden>映</span><span className="brand-name">映刻</span></Link><span className="header-divider" aria-hidden/><span className="header-project">文案成片工作台</span>
-      <nav aria-label="发现选题"><HotNavLink /></nav>
-      <nav className="account-nav" aria-label="账号">
-        {account ? <Link href="/account">个人中心</Link>
-          : <><Link href="/login">登录</Link><Link href="/register">注册</Link></>}
-      </nav>
-    </header>
+    <SiteHeader signedIn={signedIn} />
     <main className="app-main">
       <section className="home-hero">
         <div className="home-hero-copy">
@@ -80,6 +85,7 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
           <div className="home-hero-actions">
             {signedIn ? <button className="button primary large" disabled={creating} onClick={create}>{creating?"正在创建…":"新建视频项目"}</button>
               : <Link className="button primary large" href="/login">登录后新建项目</Link>}
+            <Link href="/public/projects" className="button secondary large">逛逛创作广场</Link>
             {signedIn&&<span className="hint">项目保存在你的工作区</span>}
           </div>
         </div>
@@ -91,6 +97,7 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
       </section>
       {signedIn&&<>
       <div className="section-bar"><h2>我的项目 <span className="count">{projects.length}</span></h2><input className="input search" type="search" aria-label="搜索项目" placeholder="搜索名称、标题或文案" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+      <p className="field-note">项目默认私有。选择“公开到广场”后，任何人都能查看文案、分镜提示词、图片、配音和成片，后续保存的修改同步展示。编辑和制作仍仅限作者。</p>
       {error&&<div className="banner is-error" role="alert">{error}</div>}
       {loading?<div className="project-grid" aria-busy>{[0,1,2].map(i=><div key={i} className="project-card skeleton"/>)}</div>
       :filtered.length?<div className="project-grid">{filtered.map(p=>{const stage=stageOf(p);return <div key={p.id} className="project-card-wrap"><Link className="project-card" href={href(p)}>
@@ -105,10 +112,11 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
           <div className="project-progress" aria-label={`进度：${stage.label}`}><span style={{width:`${stage.value/3*100}%`}}/></div>
           <div className="project-foot"><span className={stage.value===3?"is-done":""}>{stage.label}</span><span>{p.shots.length?`${p.shots.length} 镜 · `:""}{dateFormat.format(p.updatedAt)}</span></div>
         </div>
-      </Link><button type="button" className="card-delete" aria-label={`删除项目 ${p.meta?.title||p.name}`} title="删除项目" onClick={()=>remove(p)}>删除</button></div>;})}</div>
+      </Link><div className="project-sharing"><button type="button" className="link-button" disabled={sharing!==null} onClick={()=>share(p)}>{sharing===p.id?"保存中…":p.isPublic?"取消公开":"公开到广场"}</button>{p.isPublic?<Link href={`/public/projects/${p.id}`} className="link-button">查看广场作品 ↗</Link>:<span className="muted">仅自己可见</span>}</div><button type="button" className="card-delete" aria-label={`删除项目 ${p.meta?.title||p.name}`} title="删除项目" onClick={()=>remove(p)}>删除</button></div>;})}</div>
       :<div className="empty-state"><h2>{query?"没有匹配的项目":"还没有项目"}</h2><p>{query?"换个关键词试试。":"新建一个项目，粘贴你的口播文案就能开始。"}</p>{!query&&<button className="button primary" disabled={creating} onClick={create}>新建视频项目</button>}</div>}
       {hasLegacy&&<p className="legacy-note muted">这个浏览器里还保存着旧版草稿。<button className="link-button" onClick={reimport}>重新导入旧版草稿</button></p>}
       </>}
+      {showcase}
     </main>
   </div>;
 }

@@ -16,7 +16,7 @@ import { packOf } from "@/lib/style-packs";
 import { charsPerSecond, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
 
 export default function Storyboard() {
-  const { project, update, save, saveState, locked, setLocked } = useProject(); const router = useRouter();
+  const { project, update, save, saveState, locked, setLocked, readOnly, publicSnapshot } = useProject(); const router = useRouter();
   const [splitting, setSplitting] = useState(false), [submitting, setSubmitting] = useState<number[]>([]), [notice, setNotice] = useState("");
   const generating = useRef(false);
   const settings = useRef<HTMLDialogElement>(null);
@@ -51,8 +51,8 @@ export default function Storyboard() {
     });
   }, [selectedId, selectedIndex]);
   const [preview, setPreview] = useState<Shot | null>(null), [zoom, setZoom] = useState(""), [progress, setProgress] = useState<StoryboardProgress | null>(null);
-  const { states } = useImageTasks(Object.values(project.tasks));
-  const busy = locked || splitting;
+  const { states } = useImageTasks(Object.values(project.tasks), readOnly ? project.id : undefined, publicSnapshot?.states);
+  const busy = locked || splitting || readOnly;
   useEffect(() => { setLocked(splitting); return () => setLocked(false); }, [splitting, setLocked]);
   const firstTask = project.tasks[project.shots[0]?.id];
   const firstUrl = firstTask ? states[firstTask]?.url : undefined;
@@ -156,7 +156,7 @@ export default function Storyboard() {
         <label className="field wide"><span>统一视觉设定</span><textarea className="input" rows={5} maxLength={1500} value={meta.visualBible} disabled={busy} onChange={e => setMeta({ visualBible: e.target.value })} /></label>
         <label className="field"><span>配音语速 {speed.toFixed(2)}x</span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={busy} onChange={e => setSpeed(Number(e.target.value))} /></label>
       </section><button className="button secondary" onClick={exportShots}>导出分镜 JSON</button>
-    <div className="page-actions"><button className="button ghost" disabled={busy} onClick={() => router.push(`/projects/${project.id}/setup`)}>上一步：文案</button></div>
+    <div className="page-actions"><button className="button ghost" disabled={locked || splitting} onClick={() => router.push(`/projects/${project.id}/setup`)}>上一步：文案</button></div>
 
     </dialog>
     {notice && <div className="banner" role="status">{notice}</div>}
@@ -193,10 +193,10 @@ export default function Storyboard() {
       </div>
 
     </div> : !splitting && <div className="empty-state"><h2>还没有分镜</h2><p>点击“拆分分镜”开始，旁白逐字保留原文。</p></div>}
-    <footer className="setup-actions storyboard-actions"><div className="setup-actions-inner"><span className={`setup-save is-${saveState}`} role="status"><span aria-hidden>{saveState === "saved" ? "✓" : saveState === "failed" ? "!" : "·"}</span>{{ saved: "修改已自动保存", dirty: "有未保存的修改", saving: "正在保存…", failed: "保存失败，请重试" }[saveState]}</span><span className="setup-summary">画面 {project.shots.filter(s => imageDone(states[project.tasks[s.id]]) && !project.staleImages?.includes(s.id)).length}/{project.shots.length} · 约 {Math.round(total)} 秒</span>      <button className="button primary large" disabled={busy || !project.shots.length} onClick={async () => { try { update({ step: 3 }); await save(); router.push(`/projects/${project.id}/export`); } catch { setNotice("保存失败，请重试。"); } }}>下一步：成片与导出<span aria-hidden>→</span></button></div></footer>
+    <footer className="setup-actions storyboard-actions"><div className="setup-actions-inner"><span className={`setup-save is-${saveState}`} role="status"><span aria-hidden>{saveState === "saved" ? "✓" : saveState === "failed" ? "!" : "·"}</span>{{ saved: "修改已自动保存", dirty: "有未保存的修改", saving: "正在保存…", failed: "保存失败，请重试" }[saveState]}</span><span className="setup-summary">画面 {project.shots.filter(s => imageDone(states[project.tasks[s.id]]) && !project.staleImages?.includes(s.id)).length}/{project.shots.length} · 约 {Math.round(total)} 秒</span>      <button className="button primary large" disabled={locked || splitting || (!readOnly && !project.shots.length)} onClick={async () => { try { update({ step: 3 }); await save(); router.push(`/projects/${project.id}/export`); } catch { setNotice("保存失败，请重试。"); } }}>下一步：成片与导出<span aria-hidden>→</span></button></div></footer>
     {preview && <div className="modal-backdrop" role="presentation" onClick={e => { if (e.target === e.currentTarget) setPreview(null); }}><div className="modal preview-modal" role="dialog" aria-modal="true" aria-label="单镜预览">
       <header className="modal-head"><h2>分镜 {project.shots.findIndex(s => s.id === preview.id) + 1} 预览</h2><button className="button ghost" onClick={() => setPreview(null)}>关闭</button></header>
-      <VideoPreview autoPlay props={previewProps(project, states, { shots: [project.shots.find(s => s.id === preview.id) || preview], hook: false, endCard: false })} />
+      <VideoPreview autoPlay props={previewProps(project, states, { shots: [project.shots.find(s => s.id === preview.id) || preview], hook: false, endCard: false, publicProjectId: readOnly ? project.id : undefined })} />
       <p className="field-note">按约 {charsPerSecond(speed).toFixed(1)} 字/秒（语速 {speed.toFixed(2)}x）估算时长，不带配音。整片预览请到下一步。</p>
     </div></div>}
     {zoom && <div className="modal-backdrop" role="presentation" onClick={() => setZoom("")}><div className="lightbox" role="dialog" aria-modal="true" aria-label="画面大图">

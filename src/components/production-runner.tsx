@@ -11,13 +11,13 @@ const MAX_QUERY_FAILURES = 6;
 type Confirm = { images: number; speech: boolean; resolve: (ok: boolean) => void };
 
 export default function ProductionRunner({ states, showResult = false, compact = false, workbench = false, resultCurrent = false, onJobChange }: { states: Record<string, ImageState>; showResult?: boolean; compact?: boolean; workbench?: boolean; resultCurrent?: boolean; onJobChange?: (job: Job | null) => void }) {
-  const { project, update, save, locked, setLocked } = useProject();
+  const { project, update, save, locked, setLocked, readOnly, publicSnapshot } = useProject();
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
   const [queryError, setQueryError] = useState("");
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const [jobSnapshot, setJob] = useState<Job | null>(null);
+  const [jobSnapshot, setJob] = useState<Job | null>(publicSnapshot?.job ?? null);
   const job = jobSnapshot?.id === project.finalVideoId ? jobSnapshot : null;
   const stop = useRef(false);
   const activeRun = useRef(false);
@@ -31,17 +31,17 @@ export default function ProductionRunner({ states, showResult = false, compact =
     let cancelled = false; let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const data = await api<Job>(`/api/videos/${finalId}`, { timeout: 30_000 });
+        const data = await api<Job>(readOnly ? `/api/public/projects/${project.id}/data/final` : `/api/videos/${finalId}`, { timeout: 30_000 });
         if (cancelled) return;
         setJob(data); setQueryError("");
         const cover = `/api/videos/${data.id}/file?type=cover`;
-        if (data.status === "completed" && data.hasCover && latest.current.coverUrl !== cover) update({ coverUrl: cover });
+        if (!readOnly && data.status === "completed" && data.hasCover && latest.current.coverUrl !== cover) update({ coverUrl: cover });
         if (jobActive(data)) timer = setTimeout(poll, 2000);
       } catch { if (!cancelled) { setQueryError("暂时无法查询成片，正在重查原任务。"); timer = setTimeout(poll, 5000); } }
     }
     poll();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [finalId, update]);
+  }, [finalId, update, readOnly, project.id]);
 
   const shots = project.shots;
   const imagesReady = shots.filter(s => project.tasks[s.id] && imageDone(states[project.tasks[s.id]]) && !project.staleImages?.includes(s.id)).length;
@@ -49,7 +49,7 @@ export default function ProductionRunner({ states, showResult = false, compact =
   const rendering = jobActive(job);
 
   async function run() {
-    if (activeRun.current || locked || !shots.length) return;
+    if (readOnly || activeRun.current || locked || !shots.length) return;
     activeRun.current = true;
     stop.current = false; setRunning(true); setLocked(true); setError("");
     try {
@@ -113,7 +113,7 @@ export default function ProductionRunner({ states, showResult = false, compact =
     { label: "配音与卡点", done: speechReady, detail: speechReady ? "已生成" : project.speechStale ? "需重新生成" : "未生成" },
     { label: "渲染成片", done: job?.status === "completed", detail: rendering ? `${job!.progress}%` : job?.status === "completed" ? `${job.seconds?.toFixed(1)} 秒` : job?.status === "failed" ? "失败" : "未开始" },
   ];
-  const busy = locked || running || rendering;
+  const busy = locked || running || rendering || readOnly;
   return <section className={`surface runner ${compact ? "runner-compact" : ""} ${workbench ? "runner-workbench" : ""}`} aria-label="一键成片">
     {!workbench && <h2>一键成片</h2>}
     {(!workbench || job?.status !== "completed") && <ol className="runner-steps">{steps.map(s => <li key={s.label} className={s.done ? "is-done" : ""}><span className="dot" aria-hidden>{s.done ? "✓" : ""}</span><strong>{s.label}</strong><span className="muted">{s.detail}</span></li>)}</ol>}
@@ -124,7 +124,7 @@ export default function ProductionRunner({ states, showResult = false, compact =
     <div className="runner-actions">
       {workbench && <span className="export-file" title={project.name}>{job?.status === "completed" ? <><svg width="20" height="24" viewBox="0 0 20 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 1h9l5 5v17H3zM12 1v6h5" /><path d="m8 11 5 3-5 3z" /></svg><span>{project.name}.mp4</span></> : "素材就绪后，即可生成成片"}</span>}
       {workbench && job?.status === "completed" && job.url && <a className="button primary large" href={job.url} download={`${project.name}.mp4`}>{resultCurrent ? "下载 MP4" : "下载上次成片"}</a>}
-      <button className={`button ${workbench && job?.status === "completed" ? "ghost export-rerender" : "primary"} large ${workbench ? "" : "block"}`} disabled={busy || !shots.length} onClick={run}>{running ? "制作中…" : rendering ? "正在渲染…" : job?.status === "completed" ? workbench ? "重新出片" : "按当前设置重新出片" : "一键生成成片"}</button>
+      <button className={`button primary large ${workbench ? "" : "block"}`} disabled={busy || !shots.length} onClick={run}>{running ? "制作中…" : rendering ? "正在渲染…" : job?.status === "completed" ? workbench ? "重新出片" : "按当前设置重新出片" : "一键生成成片"}</button>
       {running && <button className="button ghost block" onClick={() => { stop.current = true; setStage("已请求停止，当前请求完成后结束"); }}>停止</button>}
       {workbench && job?.status === "completed" && job.url && <>
         <details className="export-more"><summary>更多导出</summary><div>{job.hasCover && <a href={`${job.url}?type=cover`} download="cover.png">下载封面</a>}<a href={`${job.url}?type=srt`} download="subtitles.srt">下载字幕 SRT</a></div></details>

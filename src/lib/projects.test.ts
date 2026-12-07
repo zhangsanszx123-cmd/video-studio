@@ -17,7 +17,7 @@ test("legacy project gains new fields with sensible defaults", () => {
   const p = normalizeProject(legacy);
   assert.equal(p.config.platform, "抖音");
   assert.equal(p.config.genre, "知识");
-  assert.deepEqual(p.render, defaultRender);
+  assert.deepEqual(p.render, normalizeRender(defaultRender));
   assert.deepEqual(p.meta, { title: "", hook: "", coverText: "", visualBible: "" });
   assert.equal(p.shots[0].motion, "pull");
   assert.equal(p.shots[0].transition, "flash");

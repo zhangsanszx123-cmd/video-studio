@@ -12,8 +12,8 @@ const ratios: { ratio: CoverRatio; key: string; label: string }[] = [
 
 /** Douyin publish covers: live preview of both crops, then a local render to downloadable PNGs. */
 export default function CoverPanel({ states }: { states: Record<string, ImageState> }) {
-  const { project, update, save, locked } = useProject();
-  const [jobSnapshot, setJob] = useState<Job | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const { project, update, save, locked, readOnly, publicSnapshot } = useProject();
+  const [jobSnapshot, setJob] = useState<Job | null>(publicSnapshot?.coversJob ?? null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [queryError, setQueryError] = useState("");
   const withImage = project.shots.filter(s => imageDone(states[project.tasks[s.id]]));
   const shot = withImage.find(s => s.id === project.covers?.shotId) ?? withImage[0];
@@ -28,7 +28,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
     let cancelled = false, timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const data = await api<Job>(`/api/videos/${jobId}`, { timeout: 30_000 });
+        const data = await api<Job>(readOnly ? `/api/public/projects/${project.id}/data/covers` : `/api/videos/${jobId}`, { timeout: 30_000 });
         if (cancelled) return;
         setJob(data); setQueryError("");
         if (jobActive(data)) timer = setTimeout(poll, 1500);
@@ -36,10 +36,10 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
     }
     poll();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [jobId]);
+  }, [jobId, readOnly, project.id]);
 
   async function render() {
-    if (busy || locked || !shot) return;
+    if (readOnly || busy || locked || !shot) return;
     setBusy(true); setError("");
     try {
       // Persist the displayed source, including the fallback to the first completed image.
@@ -60,8 +60,8 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
   return <section className="surface settings-stack cover-panel" aria-label="抖音封面">
     <header className="publish-section-head"><h2>封面预览</h2><span className="muted">3:4 / 4:3 · 本地生成</span></header>
     <div className="field-grid">
-      <label className="field"><span>封面大字</span><input className="input" maxLength={12} value={meta.coverText} placeholder={meta.hook || "不填则用开头钩子"} disabled={locked} onChange={e => setMeta({ coverText: e.target.value })} /></label>
-      <label className="field"><span>标题条（可不填）</span><input className="input" maxLength={30} value={meta.title} disabled={locked} onChange={e => setMeta({ title: e.target.value })} /></label>
+      <label className="field"><span>封面大字</span><input className="input" maxLength={12} value={meta.coverText} placeholder={meta.hook || "不填则用开头钩子"} disabled={locked || readOnly} onChange={e => setMeta({ coverText: e.target.value })} /></label>
+      <label className="field"><span>标题条（可不填）</span><input className="input" maxLength={30} value={meta.title} disabled={locked || readOnly} onChange={e => setMeta({ title: e.target.value })} /></label>
     </div>
     <div className="cover-previews">{ratios.map(({ ratio, key, label }) => {
       const size = coverSizes[ratio];
@@ -70,7 +70,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
         <figcaption><strong>{label}</strong><span>{size.width}×{size.height}</span></figcaption>
       </figure>;
     })}</div>
-    {withImage.length > 0 ? <div className="cover-source-row"><span>封面画面</span><div className="cover-shots" role="group" aria-label="选择封面画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || rendering} onClick={() => update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
+    {withImage.length > 0 ? <div className="cover-source-row"><span>封面画面</span><div className="cover-shots" role="group" aria-label="选择封面画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || rendering || readOnly} onClick={() => update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
       {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
       <img src={states[project.tasks[s.id]]?.url} alt="" /><span>{project.shots.indexOf(s) + 1}</span>
     </button>)}</div></div> : <p className="field-note">还没有完成的分镜画面，请回到分镜页生成。</p>}
@@ -79,8 +79,8 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
     {error && <p className="field-error" role="alert">{error}</p>}
     {queryError && <p className="field-note" role="status">{queryError}</p>}
     <div className="cover-export-row"><span className="muted">{done ? current ? "双比例封面已就绪" : "设置已修改，可重新生成封面" : "双比例 PNG · 免费渲染"}</span>
-      <button type="button" className={`button ${done ? "ghost" : "primary"}`} disabled={locked || rendering || !src || !(coverText || meta.title.trim())} onClick={render}>{rendering ? "正在生成封面…" : done ? "重新生成封面" : "生成封面"}</button>
-      {done && <details className="export-more"><summary>下载封面</summary><div>{ratios.map(({key,label}) => <a key={key} href={`/api/videos/${job!.id}/file?type=${key}`} download>{label} PNG{current ? "" : "（上次）"}</a>)}</div></details>}
+      <button type="button" className={`button ${done ? "ghost" : "primary"}`} disabled={locked || readOnly || rendering || !src || !(coverText || meta.title.trim())} onClick={render}>{rendering ? "正在生成封面…" : done ? "重新生成封面" : "生成封面"}</button>
+      {done && <details className="export-more"><summary>下载封面</summary><div>{ratios.map(({key,label}) => <a key={key} href={readOnly ? `/api/public/projects/${project.id}/media/${key}` : `/api/videos/${job!.id}/file?type=${key}`} download>{label} PNG{current ? "" : "（上次）"}</a>)}</div></details>}
     </div>
   </section>;
 }

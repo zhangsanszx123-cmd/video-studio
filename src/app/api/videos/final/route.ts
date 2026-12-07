@@ -65,6 +65,10 @@ export const POST = studioRoute((request: Request) => withWorkspaceMutation(asyn
       const fontPath = captionFontPath(render.captionFont);
       await mkdir(path.dirname(path.join(directory, fontPath)), { recursive: true });
       await copyFile(path.resolve("public", fontPath), path.join(directory, fontPath));
+      if (packOf(config.style)) {
+        const emphasisFont = captionFontPath("sans");
+        await copyFile(path.resolve("public", emphasisFont), path.join(directory, emphasisFont));
+      }
       // Packaged styles ship their own title font; bundle it so the render matches the browser preview.
       if (packOf(config.style)) {
         await mkdir(path.join(directory, "fonts"), { recursive: true });

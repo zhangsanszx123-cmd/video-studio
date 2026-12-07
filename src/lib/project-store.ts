@@ -28,9 +28,9 @@ export async function listProjects({ purgeAbandoned = true } = {}){
 }
 export function createProject(input:unknown){return withWorkspaceMutation(async()=>{
   const requested=(input&&typeof input==="object"?input:{}) as {config?:{style?:unknown};render?:Partial<Project["render"]>};
-  const initialRender={...defaultRender,...renderDefaults(packOf(requested.config?.style??defaultConfig.style))};
+  const initialRender=normalizeRender({...defaultRender,...renderDefaults(packOf(requested.config?.style??defaultConfig.style))});
   const now=Date.now();
-  const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:initialRender,revision:0};
+  const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:initialRender,isPublic:false,revision:0};
   const project=apply(p,input);
   if(requested.render&&typeof requested.render==="object")project.render=normalizeRender({...initialRender,...requested.render});
   return write(project);
@@ -39,6 +39,7 @@ function apply(project:Project,value:unknown):Project {
   if(!value || typeof value!=="object")return project;
   const input=value as Record<string,unknown>;const next={...project};
   if(typeof input.name==="string")next.name=input.name.trim().slice(0,80)||"未命名项目";
+  if(typeof input.isPublic==="boolean")next.isPublic=input.isPublic;
   if(typeof input.text==="string"){if(input.text.length>10000)throw new Error("文案不能超过10000字。");next.text=input.text;}
   if(input.config&&typeof input.config==="object"){
     const c=normalizeConfig(input.config);

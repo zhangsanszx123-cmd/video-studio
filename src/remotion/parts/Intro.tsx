@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { splitTitle } from "../../lib/final-props";
-import { ensureTitleFont, TITLE_FONT } from "./fonts";
+import { ensureCaptionFont, ensureTitleFont, TITLE_FONT } from "./fonts";
 import { FONT, resolveSrc, stroke } from "./shared";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -16,9 +16,15 @@ export const hookLooks = {
 
 function Hook({ text, look, size, slide, blur }: { text: string; look: keyof typeof hookLooks; size: number; slide: number; blur: number }) {
   const { color, outline } = hookLooks[look];
+  const comic = look === "red";
+  const lines = splitTitle(text, comic ? 14 : 8);
+  const fontFamily = comic ? ensureCaptionFont("sans") : TITLE_FONT;
+  if (comic) return <AbsoluteFill style={{ transform: `translateX(${slide}px)`, filter: blur ? `blur(${blur.toFixed(1)}px)` : undefined }}>
+    <div style={{ position: "absolute", left: "7%", right: "7%", top: "38%", transform: "translateY(-50%)", textAlign: "center", fontFamily, fontWeight: 700, fontSynthesis: "none", fontSize: size, lineHeight: 1.2, color: "#FFFDF5", ...stroke(size * .035, "#191B20"), textShadow: `0 ${size * .035}px ${size * .08}px rgba(0,0,0,.45)` }}>{lines.map((line, i) => <div key={i} style={{ whiteSpace: "nowrap" }}>{line}</div>)}</div>
+  </AbsoluteFill>;
   return <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", transform: `translateX(${slide}px)`, filter: blur ? `blur(${blur.toFixed(1)}px)` : undefined }}>
     <div style={{ textAlign: "center" }}>
-      {splitTitle(text, 8).map((line, i) => <div key={i} style={{ fontFamily: TITLE_FONT, fontWeight: 800, fontSize: size, lineHeight: 1.18, color, ...stroke(size * .09, outline), textShadow: `0 ${size * .05}px ${size * .12}px rgba(0,0,0,.5)`, letterSpacing: ".02em", whiteSpace: "nowrap" }}>{line}</div>)}
+      {lines.map((line, i) => <div key={i} style={{ fontFamily: TITLE_FONT, fontWeight: 800, fontSize: size, lineHeight: 1.18, color, ...stroke(size * .09, outline), textShadow: `0 ${size * .05}px ${size * .12}px rgba(0,0,0,.5)`, letterSpacing: ".02em", whiteSpace: "nowrap" }}>{line}</div>)}
     </div>
   </AbsoluteFill>;
 }
@@ -37,8 +43,10 @@ export function Intro({ src, hook, look, seconds }: { src: string; hook: string;
   const slide = (1 - p) * width * .6, blur = (1 - p) * 16;
   const inset = interpolate(frame, OPEN, [BAND, 0], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   const image = (style: CSSProperties) => src ? <Img src={resolveSrc(src)} style={{ width: "100%", height: "100%", objectFit: "cover", ...style }} /> : <AbsoluteFill style={{ background: "#1b1b22", ...style }} />;
-  const lines = splitTitle(hook, 8), longest = Math.max(1, ...lines.map(l => Array.from(l).length));
-  const size = Math.min(150 * Math.min(width, height) / 1080, width * .84 / longest);
+  const lines = splitTitle(hook, look === "red" ? 14 : 8), longest = Math.max(1, ...lines.map(l => Array.from(l).length));
+  const size = look === "red"
+    ? Math.min(100 * Math.min(width, height) / 1080, width * .82 / longest)
+    : Math.min(150 * Math.min(width, height) / 1080, width * .84 / longest);
   const hookOpacity = interpolate(frame, [hookEnd - 6, hookEnd + 4], [1, 0], clamp);
   return <AbsoluteFill style={{ pointerEvents: "none" }}>
     {frame < END && <>

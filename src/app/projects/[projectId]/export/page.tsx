@@ -21,8 +21,8 @@ function audioSeconds(url: string) {
 }
 
 export default function Export() {
-  const { project, update, save, saveState, locked, setLocked } = useProject(); const router = useRouter();
-  const { states } = useImageTasks(Object.values(project.tasks));
+  const { project, update, save, saveState, locked, setLocked, readOnly, publicSnapshot } = useProject(); const router = useRouter();
+  const { states } = useImageTasks(Object.values(project.tasks), readOnly ? project.id : undefined, publicSnapshot?.states);
   const [speech, setSpeech] = useState<Speech | null>(null), [voicing, setVoicing] = useState(false), [notice, setNotice] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [selection, setSelection] = useState<{ signature: string; jobId?: string; mode: "live" | "final" } | null>(null);
@@ -31,16 +31,17 @@ export default function Export() {
     if (!speechId) return;
     let cancelled = false;
     (async () => {
-      const response = await fetch(`/api/speech/${speechId}?format=json`, { cache: "no-store" });
+      const response = await fetch(readOnly ? `/api/public/projects/${project.id}/data/speech` : `/api/speech/${speechId}?format=json`, { cache: "no-store" });
       if (!response.ok) return;
       const asset: SpeechAsset = await response.json();
-      const seconds = await audioSeconds(`/api/speech/${speechId}`);
+      const seconds = await audioSeconds(readOnly ? `/api/public/projects/${project.id}/media/speech` : `/api/speech/${speechId}`);
       if (!cancelled) setSpeech({ id: speechId, words: asset.words?.length ? asset.words : wordsFromCaptions(asset.captions), seconds });
     })().catch(() => {});
     return () => { cancelled = true; };
-  }, [speechId]);
+  }, [speechId, readOnly, project.id]);
   useEffect(() => { setLocked(voicing); return () => setLocked(false); }, [voicing, setLocked]);
   async function voice() {
+    if (readOnly) return;
     if (!window.confirm(`生成配音会调用付费的配音服务（约 ${project.shots.map(s => s.narration).join("").length} 字，语速 ${normalizeSpeed(project.config.speechSpeed).toFixed(2)}x），继续？`)) return;
     setVoicing(true); setNotice("");
     try { const id = await generateSpeech(project.shots.map(s => s.narration).join("").trim(), project.config.speechSpeed); update({ speechId: id, speechStale: false }); setNotice("配音已生成，预览已切换为真实配音和卡点。"); }
@@ -49,7 +50,7 @@ export default function Export() {
   }
   const live = speech && speech.id === speechId ? speech : undefined;
   if (!project.shots.length) return <div className="page"><div className="empty-state"><h2>还没有分镜</h2><p>先在上一步拆分分镜，再回来合成。</p><button className="button primary" onClick={() => router.push(`/projects/${project.id}/storyboard`)}>去做分镜</button></div></div>;
-  const props = previewProps(project, states, { speech: live });
+  const props = previewProps(project, states, { speech: live, publicProjectId: readOnly ? project.id : undefined });
   const signature = renderSignature(project);
   const completed = !!job && job.id === project.finalVideoId && job.status === "completed" && !!job.url;
   const current = completed && job.signature === signature && !project.speechStale && !project.staleImages?.length;
@@ -79,10 +80,10 @@ export default function Export() {
         <ProductionRunner states={states} workbench resultCurrent={current} onJobChange={setJob} />
       </section>
       <aside className="export-settings-side" aria-label="成片设置">
-        <RenderSettings tabbed value={project.render} pack={packOf(project.config.style)} disabled={locked} onChange={patch => { choose("live"); update({ render: { ...project.render, ...patch } }); }} voiceControls={<section className="export-voice">
-          <div className="sound-heading"><div className="sound-heading-label"><h3>旁白配音</h3><span className={`sound-status ${live ? "is-ready" : ""}`}>{voicing ? "生成中" : live ? "已就绪" : project.speechStale ? "需更新" : "未生成"}</span></div><button className="button secondary" disabled={locked || voicing} onClick={voice}>{voicing ? "生成中…" : live ? "重新生成配音" : "生成配音"}</button></div>
+        <RenderSettings tabbed value={project.render} pack={packOf(project.config.style)} disabled={locked} readOnly={readOnly} publicProjectId={readOnly ? project.id : undefined} onChange={patch => { choose("live"); update({ render: { ...project.render, ...patch } }); }} voiceControls={<section className="export-voice">
+          <div className="sound-heading"><div className="sound-heading-label"><h3>旁白配音</h3><span className={`sound-status ${live ? "is-ready" : ""}`}>{voicing ? "生成中" : live ? "已就绪" : project.speechStale ? "需更新" : "未生成"}</span></div><button className="button secondary" disabled={locked || voicing || readOnly} onClick={voice}>{voicing ? "生成中…" : live ? "重新生成配音" : "生成配音"}</button></div>
           {project.speechStale && <p className="field-note">旁白或语速已修改，请更新配音。</p>}
-          <label className="field sound-volume"><span>配音音量 <output>{Math.round(normalizeNarrationVolume(project.render.narrationVolume) * 100)}%</output></span><input aria-label="配音音量" type="range" min={0} max={MAX_NARRATION_VOLUME * 100} value={Math.round(normalizeNarrationVolume(project.render.narrationVolume) * 100)} disabled={locked} onChange={e => { choose("live"); update({ render: { ...project.render, narrationVolume: Number(e.target.value) / 100 } }); }} /></label>
+          <label className="field sound-volume"><span>配音音量 <output>{Math.round(normalizeNarrationVolume(project.render.narrationVolume) * 100)}%</output></span><input aria-label="配音音量" type="range" min={0} max={MAX_NARRATION_VOLUME * 100} value={Math.round(normalizeNarrationVolume(project.render.narrationVolume) * 100)} disabled={locked || readOnly} onChange={e => { choose("live"); update({ render: { ...project.render, narrationVolume: Number(e.target.value) / 100 } }); }} /></label>
         </section>} />
       </aside>
     </div>

@@ -3,7 +3,7 @@ import { normalizeCaptionFont } from "./caption-fonts";
 import { normalizeNarrationVolume } from "./audio-volume";
 import { normalizeStoryboardModel } from "./storyboard-models";
 import { DEFAULT_STYLE } from "./visual-styles";
-import { sfxSlots,type SfxSlot } from "./sfx";
+import { resolveSfxEnabled,sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
 export const defaultConfig: StudioConfig = { ratio:"16:9",pace:"紧凑",style:DEFAULT_STYLE,shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识",speechSpeed:NEW_PROJECT_SPEED };
@@ -13,6 +13,8 @@ export type Project = {
   id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
   step:1|2|3|4;createdAt:number;updatedAt:number;speechId?:string;finalVideoId?:string;coverUrl?:string;
   meta:StoryMeta;render:RenderSettings;
+  /** Explicit owner opt-in. Legacy and new projects are private unless set to true. */
+  isPublic?: boolean;
   /** Shot ids whose prompt changed after the image task was created. */
   staleImages?:number[];
   /** Narration changed since the speech asset was generated. */
@@ -65,6 +67,7 @@ export function normalizeRender(value:unknown):RenderSettings{
   if(!Number.isFinite(r.bgmVolume)||r.bgmVolume<0||r.bgmVolume>1)r.bgmVolume=defaultRender.bgmVolume;
   if(!Number.isFinite(r.sfxVolume)||r.sfxVolume<0||r.sfxVolume>1)r.sfxVolume=defaultRender.sfxVolume;
   for(const k of ["showHook","showEndCard","showProgress","sfx","sfxTransition","sfxKeyword","sfxOpening","sfxEnding"] as const)if(typeof r[k]!=="boolean")r[k]=defaultRender[k];
+  r.sfxEnabled=resolveSfxEnabled(r);
   if(r.sfxCustom!==undefined){const custom:Partial<Record<SfxSlot,string>>={};if(r.sfxCustom&&typeof r.sfxCustom==="object")for(const slot of sfxSlots){const id=(r.sfxCustom as Record<string,unknown>)[slot];if(typeof id==="string"&&isProjectId(id))custom[slot]=id;}if(Object.keys(custom).length)r.sfxCustom=custom;else delete r.sfxCustom;}
   r.watermark=typeof r.watermark==="string"?r.watermark.trim().slice(0,30):"";
   if(r.bgmId!==undefined&&(typeof r.bgmId!=="string"||!isProjectId(r.bgmId)))delete r.bgmId;
@@ -77,5 +80,5 @@ export function normalizeMeta(value:unknown):StoryMeta{
 /** Fills fields introduced after a project was first saved, so old projects keep working. */
 export function normalizeProject(value:Project):Project{
   const shots=Array.isArray(value.shots)?value.shots.map(normalizeShot):[];
-  return {...value,publish:value.publish?normalizePublishCopy(value.publish):undefined,config:normalizeConfig(value.config),shots,tasks:value.tasks&&typeof value.tasks==="object"?value.tasks:{},meta:normalizeMeta(value.meta),render:normalizeRender(value.render),staleImages:Array.isArray(value.staleImages)?value.staleImages.filter(n=>Number.isInteger(n)):[]};
+  return {...value,isPublic:value.isPublic===true,publish:value.publish?normalizePublishCopy(value.publish):undefined,config:normalizeConfig(value.config),shots,tasks:value.tasks&&typeof value.tasks==="object"?value.tasks:{},meta:normalizeMeta(value.meta),render:normalizeRender(value.render),staleImages:Array.isArray(value.staleImages)?value.staleImages.filter(n=>Number.isInteger(n)):[]};
 }

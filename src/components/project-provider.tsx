@@ -4,21 +4,22 @@ import { createContext,useCallback,useContext,useEffect,useRef,useState,type Rea
 import { usePathname,useRouter } from "next/navigation";
 import { isEmptyProject,normalizeProject,projectSteps,type Project } from "@/lib/projects";
 import { normalizeVisualStyle } from "@/lib/visual-styles";
-type ContextValue={project:Project;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;saveState:"saved"|"dirty"|"saving"|"failed";locked:boolean;setLocked:(locked:boolean)=>void};
+import type { PublicWorkbench } from "@/lib/public-workbench-types";
+type ContextValue={project:Project;readOnly:boolean;publicSnapshot?:PublicWorkbench;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;saveState:"saved"|"dirty"|"saving"|"failed";locked:boolean;setLocked:(locked:boolean)=>void};
 const MAX_AUTOSAVE_RETRIES=3,AUTOSAVE_RETRY_MS=2000;
 const Context=createContext<ContextValue|null>(null);
 export function useProject(){const value=useContext(Context);if(!value)throw new Error("项目尚未加载。");return value;}
 
-export default function ProjectProvider({id,children}:{id:string;children:ReactNode}){
-  const [project,setProject]=useState<Project|null>(null);const [error,setError]=useState("");const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"failed">("saved");const [locked,setLocked]=useState(false);
-  const current=useRef<Project|null>(null),dirty=useRef(false),saveChain=useRef<Promise<void>>(Promise.resolve());
+export default function ProjectProvider({id,children,readOnly=false,initialSnapshot}:{id:string;children:ReactNode;readOnly?:boolean;initialSnapshot?:PublicWorkbench}){
+  const [project,setProject]=useState<Project|null>(initialSnapshot?.project??null);const [error,setError]=useState("");const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"failed">("saved");const [locked,setLocked]=useState(false);
+  const current=useRef<Project|null>(initialSnapshot?.project??null),dirty=useRef(false),saveChain=useRef<Promise<void>>(Promise.resolve());
   const router=useRouter(),pathname=usePathname();
   const active=projectSteps.findIndex(s=>pathname.endsWith(`/${s.slug}`));
   const conflict=useRef(false),[conflicted,setConflicted]=useState(false);
   // Autosave backs off on transient failures and stops on rejections, instead of re-sending every 500ms forever.
   const failures=useRef(0),stopped=useRef(false);
   const save=useCallback(async()=>{
-    if(!current.current||!dirty.current)return;
+    if(readOnly||!current.current||!dirty.current)return;
     saveChain.current=saveChain.current.catch(()=>{}).then(async()=>{
       // Snapshot inside the chain so a queued save carries the revision returned by the one before it.
       const snapshot=current.current;if(!snapshot||!dirty.current)return;
@@ -42,16 +43,17 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
       finally{setSaveState(!dirty.current?"saved":stopped.current?"failed":"dirty");}
     });
     return saveChain.current;
-  },[id]);
+  },[id,readOnly]);
   const update=useCallback((input:Partial<Project>|((project:Project)=>Partial<Project>))=>{
-    if(!current.current)return;
+    if(readOnly||!current.current)return;
     const patch=typeof input==="function"?input(current.current):input;
     const next={...current.current,...patch,id,updatedAt:Date.now()};current.current=next;dirty.current=true;
     // New edits get a fresh autosave attempt even after a failure.
     failures.current=0;stopped.current=false;setSaveState("dirty");setProject(next);
     try{localStorage.setItem(`yingke-project-draft:${id}`,JSON.stringify(next));}catch{}
-  },[id]);
+  },[id,readOnly]);
   useEffect(()=>{
+    if(readOnly)return;
     let cancelled=false;
     fetch(`/api/projects/${id}`,{cache:"no-store"}).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error);return data;}).then((data:Project)=>{
       if(cancelled)return;
@@ -59,7 +61,7 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
       data=normalizeProject(data);data.config.style=normalizeVisualStyle(data.config.style);current.current=data;setProject(data);
     }).catch(e=>{if(!cancelled)setError(e.message||"读取项目失败。");});
     return()=>{cancelled=true;};
-  },[id]);
+  },[id,readOnly]);
   useEffect(()=>{
     if(!project||saveState!=="dirty"||conflict.current||stopped.current)return;
     const delay=failures.current?AUTOSAVE_RETRY_MS*2**(failures.current-1):500;
@@ -68,8 +70,9 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
   const loadedId=project?.id;
   useEffect(()=>{const loaded=current.current;if(loaded&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
   useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(locked){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",before);return()=>window.removeEventListener("beforeunload",before);},[locked]);
-  async function navigate(step:number){if(locked)return;if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step>=2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
+  async function navigate(step:number){if(locked)return;if(readOnly){router.push(`/projects/${id}/${projectSteps[step].slug}`);return;}if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step>=2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
   async function home(){
+    if(readOnly){router.push("/public/projects");return;}
     if(locked)return;
     try{
       const p=current.current;
@@ -80,13 +83,13 @@ export default function ProjectProvider({id,children}:{id:string;children:ReactN
     }catch{}
   }
   if(!project)return <div className="app-loading"><span className="brand-mark" aria-hidden>映</span><p role="status">{error||"正在打开项目…"}</p>{error&&<Link className="button ghost" href="/">返回项目列表</Link>}</div>;
-  return <Context.Provider value={{project,update,save,saveState,locked,setLocked}}><div className="app-shell">
+  return <Context.Provider value={{project,readOnly,publicSnapshot:initialSnapshot,update,save,saveState,locked,setLocked}}><div className={`app-shell${readOnly ? " project-viewer" : ""}`}>
     <header className="app-header">
       <button className="brand" disabled={locked} onClick={home} aria-label="返回项目列表"><span className="brand-mark" aria-hidden>映</span><span className="brand-name">映刻</span></button>
       <span className="header-divider" aria-hidden/>
       <strong className="header-project" title={project.name}>{project.name}</strong>
       <nav className="stepper" aria-label="视频制作流程">{projectSteps.map((step,index)=><button key={step.slug} aria-current={active===index?"step":undefined} className={active===index?"is-current":index<active?"is-done":""} disabled={locked} onClick={()=>navigate(index)}><span aria-hidden>{index<active?"✓":index+1}</span>{step.title}</button>)}</nav>
-      <span className={`save-state is-${saveState}`} role="status">{saveState==="saving"?"保存中":saveState==="failed"?"保存失败":saveState==="dirty"?"有未保存的修改":"已保存"}</span>
+      <span className={`save-state is-${saveState}`} role="status">{readOnly?"公开项目 · 仅作者可编辑":saveState==="saving"?"保存中":saveState==="failed"?"保存失败":saveState==="dirty"?"有未保存的修改":"已保存"}</span>
     </header>
     {error&&<div className="banner is-error" role="alert"><span>{error}</span>{conflicted?<button className="link-button" onClick={()=>{dirty.current=false;try{localStorage.removeItem(`yingke-project-draft:${id}`);}catch{}window.location.reload();}}>放弃本窗口修改并载入最新版本</button>:<button className="link-button" onClick={()=>{failures.current=0;stopped.current=false;save().catch(()=>{});}}>重试保存</button>}</div>}
     <main className="app-main">{children}</main>

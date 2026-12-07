@@ -30,8 +30,8 @@ export async function queryImageState(id: string): Promise<ImageState> {
 }
 
 /** Polls every image task until it completes or fails; local cache hits return instantly. */
-export function useImageTasks(taskIds: string[]) {
-  const [states, setStates] = useState<Record<string, ImageState>>({});
+export function useImageTasks(taskIds: string[], publicProjectId?: string, initialStates?: Record<string, ImageState>) {
+  const [states, setStates] = useState<Record<string, ImageState>>(initialStates ?? {});
   const [tick, setTick] = useState(0);
   const settled = useRef(new Set<string>());
   const key = [...new Set(taskIds)].sort().join(",");
@@ -39,6 +39,13 @@ export function useImageTasks(taskIds: string[]) {
     let cancelled = false; let timer: ReturnType<typeof setTimeout>;
     const ids = key ? key.split(",") : [];
     async function poll() {
+      if (publicProjectId) {
+        try {
+          const snapshot = await api<{ states: Record<string, ImageState> }>(`/api/public/projects/${publicProjectId}/data/snapshot`);
+          if (!cancelled) { setStates(snapshot.states); timer = setTimeout(poll, 15000); }
+        } catch { if (!cancelled) setStates({}); }
+        return;
+      }
       const pending = ids.filter(id => !settled.current.has(id));
       await Promise.all(pending.map(async id => {
         const state = await queryImageState(id);
@@ -50,7 +57,7 @@ export function useImageTasks(taskIds: string[]) {
     }
     poll();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [key, tick]);
+  }, [key, tick, publicProjectId]);
   /** Re-query tasks that ended in a query error (network hiccups), without re-submitting them. */
   const retry = () => { for (const [id, s] of Object.entries(states)) if (s.status === "query_error") settled.current.delete(id); setTick(n => n + 1); };
   return { states, retry };

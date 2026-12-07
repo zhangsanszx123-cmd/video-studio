@@ -47,12 +47,12 @@ function ScriptCheck({ text, report }: { text: string; report: ReturnType<typeof
 }
 
 export default function Setup() {
-  const { project, update, save, saveState, locked } = useProject();
+  const { project, update, save, saveState, locked, readOnly } = useProject();
   const router = useRouter();
   const [error, setError] = useState("");
   const [moving, setMoving] = useState(false);
   const config = project.config;
-  const disabled = locked || moving;
+  const disabled = locked || moving || readOnly;
   const setConfig = (patch: Partial<StudioConfig>) => update(p => ({ config: { ...p.config, ...patch } }));
   const speed = normalizeSpeed(config.speechSpeed);
   const setSpeed = (value: number) => update(p => ({ config: { ...p.config, speechSpeed: normalizeSpeed(value) }, ...(p.speechId ? { speechStale: true } : {}) }));
@@ -61,13 +61,14 @@ export default function Setup() {
     update(p => applyStyle(p, style));
   }
   async function next() {
+    if (readOnly) { router.push(`/projects/${project.id}/storyboard`); return; }
     if (!project.text.trim()) { setError("请先输入文案。"); return; }
     setMoving(true); setError("");
     try { update({ step: 2 }); await save(); router.push(`/projects/${project.id}/storyboard`); }
     catch { setError("项目尚未保存成功，请重试。"); }
     finally { setMoving(false); }
   }
-  const saveLabel = { saved: "修改已自动保存", dirty: "有未保存的修改", saving: "正在保存…", failed: "保存失败，请重试" }[saveState];
+  const saveLabel = readOnly ? "公开项目 · 仅作者可编辑" : { saved: "修改已自动保存", dirty: "有未保存的修改", saving: "正在保存…", failed: "保存失败，请重试" }[saveState];
   return <div className="page setup-page">
     <div className="page-head setup-heading"><span className="setup-step-mark" aria-hidden="true">01</span><h1>文案<span className="setup-title-join">与</span><span className="setup-title-accent">方向</span></h1><p>写好文案，选定画面风格，开始制作你的视频。</p></div>
     <div className="setup-layout">
@@ -89,6 +90,6 @@ export default function Setup() {
         <label className="field setup-speed"><span>配音语速 <output>{speed.toFixed(2)}x</output></span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={disabled} onChange={e => setSpeed(Number(e.target.value))} aria-label="配音语速" /><span className="speed-scale"><span>{SPEECH_SPEED.min.toFixed(2)}x</span><span>{SPEECH_SPEED.max.toFixed(2)}x</span></span></label>
       </aside>
     </div>
-    <footer className="setup-actions"><div className="setup-actions-inner"><span className={`setup-save is-${saveState}`} role="status"><span aria-hidden>{saveState === "saved" ? "✓" : saveState === "failed" ? "!" : "·"}</span>{saveLabel}</span>{error && <span className="field-error" role="alert">{error}</span>}<span className="setup-summary">{config.ratio === "16:9" ? "横屏" : "竖屏"} {config.ratio} <span aria-hidden>·</span> {config.style}</span><button className="button primary large" disabled={disabled || !project.text.trim()} onClick={next}>{moving ? "正在保存…" : "下一步：制作分镜"}<span aria-hidden>→</span></button></div></footer>
+    <footer className="setup-actions"><div className="setup-actions-inner"><span className={`setup-save is-${saveState}`} role="status"><span aria-hidden>{saveState === "saved" ? "✓" : saveState === "failed" ? "!" : "·"}</span>{saveLabel}</span>{error && <span className="field-error" role="alert">{error}</span>}<span className="setup-summary">{config.ratio === "16:9" ? "横屏" : "竖屏"} {config.ratio} <span aria-hidden>·</span> {config.style}</span><button className="button primary large" disabled={locked || moving || (!readOnly && !project.text.trim())} onClick={next}>{moving ? "正在保存…" : "下一步：制作分镜"}<span aria-hidden>→</span></button></div></footer>
   </div>;
 }

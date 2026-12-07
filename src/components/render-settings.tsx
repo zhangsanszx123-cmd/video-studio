@@ -3,16 +3,18 @@ import { useEffect, useId, useRef, useState } from "react";
 import { captionStyles, type CaptionStyle, type RenderSettings as Settings } from "@/lib/contracts";
 import { defaultRender } from "@/lib/projects";
 import { renderDefaults, type Pack } from "@/lib/style-packs";
-import { sfxSlotLabels, sfxSlots, type SfxSlot } from "@/lib/sfx";
+import { resolveSfxEnabled, sfxSlotDescriptions, sfxSlotLabels, sfxSlots, sfxPreviewUrl, type SfxSlot } from "@/lib/sfx";
 import type { ReactNode } from "react";
 import { message } from "@/lib/client";
 import { captionFonts, normalizeCaptionFont, type CaptionFont } from "@/lib/caption-fonts";
 
 const samples: Record<CaptionStyle, string> = { douyin: "sample-douyin", variety: "sample-variety", minimal: "sample-minimal", cinema: "sample-cinema", comic: "sample-comic", soft: "sample-soft" };
 
-export default function RenderSettings({ value, disabled, onChange, pack, tabbed = false, voiceControls }: { value: Settings; disabled: boolean; onChange: (patch: Partial<Settings>) => void; pack?: Pack; tabbed?: boolean; voiceControls?: ReactNode }) {
+export default function RenderSettings({ value, disabled: busyDisabled, onChange, pack, tabbed = false, voiceControls, readOnly = false, publicProjectId }: { value: Settings; disabled: boolean; onChange: (patch: Partial<Settings>) => void; pack?: Pack; tabbed?: boolean; voiceControls?: ReactNode; readOnly?: boolean; publicProjectId?: string }) {
+  const disabled = busyDisabled || readOnly;
   const [tab, setTab] = useState("captions");
   const tabId = useId();
+  const enabledSounds = resolveSfxEnabled(value);
   const sfxDialog = useRef<HTMLDialogElement>(null);
   const audition = useRef<HTMLAudioElement | null>(null);
   const stopAudition = () => { audition.current?.pause(); audition.current = null; };
@@ -24,11 +26,11 @@ export default function RenderSettings({ value, disabled, onChange, pack, tabbed
   useEffect(() => {
     if (!value.bgmId) return;
     let cancelled = false;
-    fetch(`/api/bgm/${value.bgmId}?format=json`).then(r => r.ok ? r.json() : null).then(d => { if (!cancelled) setBgmName(d?.name || "已上传的音乐"); }).catch(() => {});
+    fetch(publicProjectId ? `/api/public/projects/${publicProjectId}/data/bgm` : `/api/bgm/${value.bgmId}?format=json`).then(r => r.ok ? r.json() : null).then(d => { if (!cancelled) setBgmName(d?.name || "已上传的音乐"); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [value.bgmId]);
+  }, [value.bgmId, publicProjectId]);
   async function upload(file?: File) {
-    if (!file) return;
+    if (readOnly || !file) return;
     if (file.size > 30 * 1024 * 1024) { setError("音乐文件不能超过 30MB。"); return; }
     setUploading(true); setError("");
     try {
@@ -43,13 +45,13 @@ export default function RenderSettings({ value, disabled, onChange, pack, tabbed
   function preview(slot: SfxSlot) {
     stopAudition();
     const id = value.sfxCustom?.[slot];
-    const audio = new Audio(id ? `/api/sfx-custom/${id}` : `/api/sfx/${slot}`);
+    const audio = new Audio(id ? publicProjectId ? `/api/public/projects/${publicProjectId}/media/sfx?slot=${slot}` : `/api/sfx-custom/${id}` : sfxPreviewUrl(slot));
     audition.current = audio;
     audio.volume = Math.min(1, Math.max(0, value.sfxVolume));
     audio.play().catch(() => setSfxError("无法试听，请检查浏览器是否允许播放声音。"));
   }
   async function uploadSfx(slot: SfxSlot, file?: File) {
-    if (!file) return;
+    if (readOnly || !file) return;
     if (file.size > 1024 * 1024) { setSfxError("音效文件不能超过 1MB。"); return; }
     setSlotBusy(slot); setSfxError("");
     try {
@@ -97,7 +99,7 @@ export default function RenderSettings({ value, disabled, onChange, pack, tabbed
       <label className="toggle sound-master"><input aria-label="音效总开关" type="checkbox" checked={value.sfx} disabled={disabled} onChange={e => onChange({ sfx: e.target.checked })} /><span>{tabbed ? "音效" : "音效（总开关）"}</span></label>
       {value.sfx && <label className="field sound-volume"><span>音效音量 <output>{Math.round(value.sfxVolume * 100)}%</output></span><input aria-label="音效音量" type="range" min={0} max={100} value={Math.round(value.sfxVolume * 100)} disabled={disabled} onChange={e => onChange({ sfxVolume: Number(e.target.value) / 100 })} /></label>}
       {value.sfx && <>
-        <button type="button" className="sound-settings-entry" aria-haspopup="dialog" disabled={disabled} onClick={() => sfxDialog.current?.showModal()}><span>音效设置</span><span className="muted">{[value.sfxTransition, value.sfxKeyword, value.sfxOpening, value.sfxEnding].filter(Boolean).length} 项开启 <span aria-hidden="true">↗</span></span></button>
+        <button type="button" className="sound-settings-entry" aria-haspopup="dialog" disabled={busyDisabled} onClick={() => sfxDialog.current?.showModal()}><span>音效设置</span><span className="muted">{Object.values(enabledSounds).filter(Boolean).length} 项开启 <span aria-hidden="true">↗</span></span></button>
         <dialog ref={sfxDialog} className="modal sfx-dialog" aria-labelledby={`${tabId}-sfx-title`} onClose={stopAudition} onClick={e => {
           if (e.target !== e.currentTarget) return;
           const rect = e.currentTarget.getBoundingClientRect();
@@ -105,21 +107,17 @@ export default function RenderSettings({ value, disabled, onChange, pack, tabbed
         }}>
         <header className="modal-head"><h2 id={`${tabId}-sfx-title`}>音效设置</h2><button type="button" className="button ghost" onClick={() => sfxDialog.current?.close()}>关闭</button></header>
         <div className="sfx-dialog-body">
-        <div className="sound-options">
-        <label className="toggle" title="用于甩镜、闪白、故障和冲击运镜"><input type="checkbox" checked={value.sfxTransition} disabled={disabled} onChange={e => onChange({ sfxTransition: e.target.checked })} /><span>转场音效</span></label>
-        <label className="toggle" title="少量关键词提示，内置音效会轮换音高"><input type="checkbox" checked={value.sfxKeyword} disabled={disabled} onChange={e => onChange({ sfxKeyword: e.target.checked })} /><span>关键词音效</span></label>
-        <label className="toggle" title="配合开头钩子大字"><input type="checkbox" checked={value.sfxOpening} disabled={disabled} onChange={e => onChange({ sfxOpening: e.target.checked })} /><span>开场冲击</span></label>
-        <label className="toggle"><input type="checkbox" checked={value.sfxEnding} disabled={disabled} onChange={e => onChange({ sfxEnding: e.target.checked })} /><span>片尾提示音</span></label>
-        </div>
-        <details className="sfx-library"><summary>音效库：试听与替换</summary>
-          <ul className="bullet-list">{sfxSlots.map(slot => <li key={slot}>
-            <strong>{sfxSlotLabels[slot]}</strong>{" "}{value.sfxCustom?.[slot] ? <span className="chip status-ok">自定义</span> : <span className="muted">内置</span>}{" "}
-            <button type="button" className="link-button" onClick={() => preview(slot)}>试听</button>{" "}
+        <p className="field-note">每项音效独立控制，所有风格遵循相同规则。开启后在对应画面事件出现时播放；没有对应事件时不播放，密集切镜会适当间隔。</p>
+          <ul className="sfx-list">{sfxSlots.map(slot => <li key={slot}>
+            <label className="toggle sfx-item-toggle"><input type="checkbox" checked={enabledSounds[slot]} disabled={disabled} aria-describedby={`${tabId}-sfx-${slot}-description`} onChange={e => onChange({ sfxEnabled: { ...enabledSounds, [slot]: e.target.checked } })} /><span><strong>{sfxSlotLabels[slot]}</strong></span></label>
+            <div className="sfx-item-actions">{value.sfxCustom?.[slot] ? <span className="chip status-ok">自定义</span> : <span className="muted">内置</span>}{" "}
+            <button type="button" className="link-button" aria-label={`试听${sfxSlotLabels[slot]}`} onClick={() => preview(slot)}>试听</button>{" "}
             <label className="link-button"><input type="file" hidden accept=".mp3,.m4a,.wav,.aac,.ogg,audio/*" disabled={disabled || !!slotBusy} onChange={e => { uploadSfx(slot, e.target.files?.[0]); e.target.value = ""; }} />{slotBusy === slot ? "上传中…" : "上传替换"}</label>
             {value.sfxCustom?.[slot] && <>{" "}<button type="button" className="link-button" disabled={disabled} onClick={() => resetSfx(slot)}>恢复内置</button></>}
+            </div>
+            <p className="sfx-item-description" id={`${tabId}-sfx-${slot}-description`}>{sfxSlotDescriptions[slot]}</p>
           </li>)}</ul>
-          <p className="field-note">自定义音效限 MP3、M4A、WAV、AAC、OGG，1MB、3 秒以内，建议 1.5 秒内（超出会被截断）。关键词音效用你的文件时，音高不会轮换。请使用你有权使用的音频。</p>
-        </details>
+          <p className="field-note">自定义音效限 MP3、M4A、WAV、AAC、OGG，1MB、3 秒以内，建议 1.5 秒内（超出会被截断）。上传仅替换本项目对应音效，不会改变开关状态。请使用你有权使用的音频。</p>
         {sfxError && <p className="field-error" role="alert">{sfxError}</p>}
         </div>
         <footer className="modal-actions"><button type="button" className="button secondary" onClick={() => sfxDialog.current?.close()}>完成</button></footer>
@@ -136,6 +134,6 @@ export default function RenderSettings({ value, disabled, onChange, pack, tabbed
     </fieldset>
     </div>
     {tabbed && tab !== "sound" && <p className="field-note">调整后可在实时预览中查看。</p>}
-    <button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ ...defaultRender, ...renderDefaults(pack), bgmId: value.bgmId, sfxCustom: undefined })}>恢复{pack ? "本风格的" : ""}默认设置</button>
+    <button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ ...defaultRender, ...renderDefaults(pack), sfxEnabled: resolveSfxEnabled(defaultRender), bgmId: value.bgmId, sfxCustom: undefined })}>恢复{pack ? "本风格的" : ""}默认设置</button>
   </section>;
 }

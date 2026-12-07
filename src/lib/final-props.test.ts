@@ -6,7 +6,7 @@ import { sfxNames, sfxWav } from "./sfx";
 
 const shot = (id: number, from: number, transition: FinalShot["transition"], motion: FinalShot["motion"] = "push"): FinalShot => ({ id, from, transition, motion, src: "", shotType: "中景", duration: 60 });
 
-test("rapid transitions are spaced out and simple cuts stay quiet", () => {
+test("rapid transitions are spaced out", () => {
   const cues = sfxCues([
     shot(1, 0, "cut"), shot(2, 60, "whip"), shot(3, 120, "flash"),
     shot(4, 180, "cut", "impact"), shot(5, 210, "fade"), shot(6, 240, "glitch"),
@@ -24,7 +24,7 @@ test("keywords leave space for transitions on either side and for other keywords
   assert.deepEqual(cues.map(cue => [cue.name, cue.frame]), [["shimmer", 120], ["pop", 270], ["pop2", 540]]);
 });
 
-test("the opening hit, end chime and a soft ducked pop frame the video", () => {
+test("the opening hit and end chime frame the video without caption keyword sounds", () => {
   const input = {
     ratio: "9:16" as const,
     shots: [normalizeShot({ narration: "开头关键词", keywords: ["开头", "关键词", "关键"] }, 0)],
@@ -40,7 +40,7 @@ test("the opening hit, end chime and a soft ducked pop frame the video", () => {
   assert.ok(endCardFrames > 0);
   assert.deepEqual(sfx.map(cue => [cue.name, cue.frame, cue.gain]), [["hit", 0, 0.7], ["ding", 42, 0.48]]);
   const noHook = buildFinalProps({ ...input, render: { ...input.render, showHook: false } });
-  assert.deepEqual(noHook.sfx.map(cue => [cue.name, cue.frame, cue.gain]), [["pop", 3, 0.245], ["ding", 42, 0.48]], "no hook, no opening hit; pop ducked under speech");
+  assert.deepEqual(noHook.sfx.map(cue => [cue.name, cue.frame, cue.gain]), [["ding", 42, 0.48]], "no hook, no opening hit; caption keywords remain silent");
   const off = buildFinalProps({ ...input, render: { ...input.render, sfxOpening: false, sfxKeyword: false, sfxEnding: false } });
   assert.deepEqual(off.sfx, [], "category switches silence their cues");
   assert.deepEqual(buildFinalProps({ ...input, render: { ...input.render, sfx: false } }).sfx, []);
@@ -64,7 +64,7 @@ test("each transition kind has its own sound, impact moves thud, and ducking spa
   assert.deepEqual(names([shot(1, 0, "cut"), shot(2, 200, "glitch")]), ["glitch"]);
   assert.deepEqual(names([shot(1, 0, "cut"), shot(2, 200, "zoom")]), ["whoosh"]);
   assert.deepEqual(names([shot(1, 0, "cut"), shot(2, 200, "fade", "impact")]), ["thud"]);
-  assert.deepEqual(names([shot(1, 0, "cut"), shot(2, 200, "fade")]), []);
+  assert.deepEqual(names([shot(1, 0, "cut"), shot(2, 200, "fade")]), ["whoosh"]);
   const shots = [shot(1, 0, "cut"), shot(2, 300, "flash")];
   const [talking] = sfxCues(shots, { src: n => n, speech: [[9, 11]] }), [silent] = sfxCues(shots, { src: n => n, speech: [[1, 2]] });
   assert.ok(talking.gain! < silent.gain!);
