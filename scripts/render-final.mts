@@ -36,7 +36,7 @@ try {
   }, 10_000);
   await renderMedia({
     composition, serveUrl, codec: "h264", audioCodec: "aac", outputLocation: jobPath(job.id, "partial.mp4"), inputProps: video,
-    puppeteerInstance: browser, concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || (process.platform === "win32" ? 2 : Math.max(2, Math.floor(availableParallelism() / 2))))), crf: 18, pixelFormat: "yuv420p", cancelSignal,
+    puppeteerInstance: browser, concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || (process.platform === "win32" ? 2 : Math.max(2, Math.floor(availableParallelism() / 2))))), crf: 23, pixelFormat: "yuv420p", cancelSignal,
     onProgress: ({ progress, stitchStage, renderedFrames, encodedFrames }) => {
       const checkpoint = `${renderedFrames}/${encodedFrames}/${stitchStage}/${progress}`;
       if (checkpoint !== lastProgress) { lastActivity = Date.now(); lastProgress = checkpoint; }

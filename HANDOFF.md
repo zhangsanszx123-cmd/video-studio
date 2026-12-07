@@ -37,7 +37,12 @@
 
 ### 4. Windows 本地安装包（上阶段实现，本次修复并重打）
 - 完整实现见 `docs/windows-local-package.md`：`packaging/windows/`、`scripts/package-windows.mjs`、`/help`、`/downloads`、`/local/settings`、`/api/downloads/windows`、`/api/local/{bootstrap,settings,control}`。
-- 已生成最新安装包 `.local/releases/Yingke-Setup-0.1.0-win-x64.exe`（615,459,520 字节，SHA-256 `e42c5c0379294d18c52c87dcd934ffd7816fa3e12cd5438620a324729010722d`）及 `.local/releases/windows.json`（均被 Git 忽略），已包含 `packaging/windows/start.mjs` 浏览器拉起修复（改用 `rundll32.exe url.dll,FileProtocolHandler`）、`scripts/package-windows.mjs` 本地 Node LICENSE 优先复用以及全部低带宽性能优化。
+- **生产部署与运维已完成**：
+  - `.github/workflows/deploy.yml` 已升级为 **GHCR（`ghcr.io/zhangsanszx123-cmd/video-studio`）分层增量推送 + 服务器端短效令牌拉取 + 自动清理旧镜像**（保留 `current-image` / `previous-image`），已成功部署运行；
+  - 生产机（`43.143.85.207`，40GB 盘 / 3Mbps 轻量）已清理历史无用 Docker 镜像与缓存释放 20.8 GB（剩余 ~20 GB），并将线上展示 MP4 压为 `1080P + faststart`（`13~19 MB`、`0.78~1.06 Mbps`），公开访客进 `/export` 默认直播成片 MP4；
+  - 本地案例《真正的不在乎是拿回主动权》（`af987f0c-e4c7-44a2-803f-632335a4f57c`）已同步至生产展示。
+  - `scripts/render-final.mts` 默认 `crf` 由 `18` 调为 `23`，`publish/page.tsx` 返回项目按钮指向 `/projects`。
+- **最终版 Windows 安装包**：`.local/releases/Yingke-Setup-0.1.0-win-x64.exe`（615,439,061 字节，SHA-256 `a11351ea489bb95094aa7f9f0b5ef60bbecdd62434c917cf121c5600e4878d5f`，对应 `e13ec83`）。
 
 ### 3. 前期已提交基线（`f662979` / `2f7148c`）
 - 创作广场、公开只读四步骤工作台、登录前后统一首页、7 项统一音效、温情/扁平美漫解说模板及 Docker 精简渲染镜像均已合入 `main`。

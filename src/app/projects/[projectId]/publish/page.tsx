@@ -10,7 +10,7 @@ export default function Publish() {
   const { project, save, saveState, locked, readOnly, publicSnapshot } = useProject(); const router = useRouter();
   const [notice, setNotice] = useState("");
   async function navigate(path: string) {
-    try { await save(); router.push(readOnly && path === "/" ? "/public/projects" : path); }
+    try { await save(); router.push(readOnly && path === "/projects" ? "/public/projects" : path); }
     catch { setNotice("保存失败，请重试。"); }
   }
   const taskIds = [...Object.values(project.tasks), ...Object.values(project.covers?.tasks ?? {}).filter((id): id is string => !!id)];
@@ -25,7 +25,7 @@ export default function Publish() {
     </div>
     <footer className="publish-footer"><button className="button ghost" disabled={locked} onClick={() => navigate(`/projects/${project.id}/export`)}><span aria-hidden="true">←</span> 上一步：合成导出</button>
       <div className="publish-footer-meta"><span className={`setup-save is-${saveState}`} role="status"><span aria-hidden="true">{saveState === "saved" ? "✓" : saveState === "failed" ? "!" : "·"}</span>{{ saved: "已保存", dirty: "有未保存的修改", saving: "保存中…", failed: "保存失败" }[saveState]}</span><span>{project.config.platform || "抖音"} · 封面与发布文案</span></div>
-      <button className="button secondary large" disabled={locked} onClick={() => navigate("/")}>保存并返回项目 <span aria-hidden="true">→</span></button>
+      <button className="button secondary large" disabled={locked} onClick={() => navigate("/projects")}>保存并返回项目 <span aria-hidden="true">→</span></button>
     </footer>
   </div>;
 }
