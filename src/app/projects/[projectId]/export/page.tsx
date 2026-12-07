@@ -24,11 +24,17 @@ export default function Export() {
   const { project, update, save, saveState, locked, setLocked, readOnly, publicSnapshot } = useProject(); const router = useRouter();
   const { states } = useImageTasks(Object.values(project.tasks), readOnly ? project.id : undefined, publicSnapshot?.states);
   const [speech, setSpeech] = useState<Speech | null>(null), [voicing, setVoicing] = useState(false), [notice, setNotice] = useState("");
-  const [job, setJob] = useState<Job | null>(null);
+  const [job, setJob] = useState<Job | null>(() => publicSnapshot?.job ?? null);
   const [selection, setSelection] = useState<{ signature: string; jobId?: string; mode: "live" | "final" } | null>(null);
   const speechId = project.speechStale ? undefined : project.speechId;
+  const signature = renderSignature(project);
+  const completed = !!job && job.id === project.finalVideoId && job.status === "completed" && !!job.url;
+  const current = completed && job.signature === signature && !project.speechStale && !project.staleImages?.length;
+  const checkingFinal = !!project.finalVideoId && (!job || job.id !== project.finalVideoId) && selection?.mode !== "live";
+  const mode = selection?.signature === signature && selection.jobId === job?.id ? selection.mode : current ? "final" : "live";
+  const showFinal = completed && mode === "final";
   useEffect(() => {
-    if (!speechId) return;
+    if (!speechId || showFinal || checkingFinal) return;
     let cancelled = false;
     (async () => {
       const response = await fetch(readOnly ? `/api/public/projects/${project.id}/data/speech` : `/api/speech/${speechId}?format=json`, { cache: "no-store" });
@@ -38,7 +44,7 @@ export default function Export() {
       if (!cancelled) setSpeech({ id: speechId, words: asset.words?.length ? asset.words : wordsFromCaptions(asset.captions), seconds });
     })().catch(() => {});
     return () => { cancelled = true; };
-  }, [speechId, readOnly, project.id]);
+  }, [speechId, readOnly, project.id, showFinal, checkingFinal]);
   useEffect(() => { setLocked(voicing); return () => setLocked(false); }, [voicing, setLocked]);
   async function voice() {
     if (readOnly) return;
@@ -51,11 +57,6 @@ export default function Export() {
   const live = speech && speech.id === speechId ? speech : undefined;
   if (!project.shots.length) return <div className="page"><div className="empty-state"><h2>还没有分镜</h2><p>先在上一步拆分分镜，再回来合成。</p><button className="button primary" onClick={() => router.push(`/projects/${project.id}/storyboard`)}>去做分镜</button></div></div>;
   const props = previewProps(project, states, { speech: live, publicProjectId: readOnly ? project.id : undefined });
-  const signature = renderSignature(project);
-  const completed = !!job && job.id === project.finalVideoId && job.status === "completed" && !!job.url;
-  const current = completed && job.signature === signature && !project.speechStale && !project.staleImages?.length;
-  const mode = selection?.signature === signature && selection.jobId === job?.id ? selection.mode : current ? "final" : "live";
-  const showFinal = completed && mode === "final";
   const choose = (mode: "live" | "final") => setSelection({ signature, jobId: job?.id, mode });
   async function navigate(step: "storyboard" | "publish") {
     try { await save(); router.push(`/projects/${project.id}/${step}`); }
@@ -75,7 +76,9 @@ export default function Export() {
           <span className="export-view-note">{showFinal ? current ? "成片已就绪" : "设置已变更，需重新出片" : live ? "真实配音 · 逐字卡点" : "估算时长 · 暂无配音"}</span>
         </div>
         <div className="export-player-stage">
-          {showFinal ? <video key={job.id} className={`export-final-player ${job.ratio === "9:16" ? "is-vertical" : ""}`} controls playsInline preload="metadata" src={job.url} aria-label="已生成成片预览" /> : <VideoPreview props={props} />}
+          {showFinal ? <video key={job.id} className={`export-final-player ${job.ratio === "9:16" ? "is-vertical" : ""}`} controls playsInline preload="metadata" src={job.url} aria-label="已生成成片预览" />
+            : checkingFinal ? <div className="empty-state" role="status"><p className="muted">正在加载成片状态…</p></div>
+            : <VideoPreview props={props} />}
         </div>
         <ProductionRunner states={states} workbench resultCurrent={current} onJobChange={setJob} />
       </section>
