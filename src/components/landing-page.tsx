@@ -66,16 +66,24 @@ function PreviewPlaceholder() {
   </div>;
 }
 
-export default function LandingPage({ showcase, preview }: { showcase?: ReactNode; preview?: LandingPreview }) {
+export default function LandingPage({ showcase, preview, signedIn = false, createAction, feedback, children }: {
+  showcase?: ReactNode;
+  preview?: LandingPreview;
+  signedIn?: boolean;
+  createAction?: ReactNode;
+  feedback?: ReactNode;
+  children?: ReactNode;
+}) {
   return <div className="lp">
-    <SiteHeader />
+    <SiteHeader signedIn={signedIn} />
     <main>
       <section className="lp-hero lp-container" aria-labelledby="landing-title">
         <div className="lp-hero-copy">
           <p className="lp-intro"><span aria-hidden="true" />让故事，从文字开始</p>
           <h1 id="landing-title">把一段文案，<br />做成一条<br /><span>好视频。</span></h1>
           <p className="lp-description">分镜、画面、配音、字幕，一站完成。<br />从第一个想法，到可以分享的作品。</p>
-          <div className="lp-hero-actions"><Link href="/login" className="button primary large">开始创作<Icon name="arrow" /></Link><Link href="/public/projects" className="button secondary large">浏览创作广场</Link></div>
+          <div className="lp-hero-actions">{createAction ?? <Link href="/login" className="button primary large">开始创作<Icon name="arrow" /></Link>}<Link href="/public/projects" className="button secondary large">浏览创作广场</Link></div>
+          {feedback}
           <p className="lp-hero-notes">项目自动保存<span aria-hidden="true">·</span>支持横竖屏</p>
         </div>
         <div className="lp-preview-wrap">{preview ? <StoryboardPreview key={preview.id} project={preview} /> : <PreviewPlaceholder />}</div>
@@ -85,6 +93,7 @@ export default function LandingPage({ showcase, preview }: { showcase?: ReactNod
           <Icon name={step.icon} /><div><h2><span>{String(index + 1).padStart(2, "0")}</span>{step.title}</h2><p>{step.text}</p></div>
         </li>)}</ol>
       </section>
+      {children}
       {showcase}
     </main>
     <footer className="lp-footer lp-container"><Link href="/" aria-label="映刻首页">映刻</Link><span>让想法有画面，让故事被看见。</span><Link href="/public/projects">创作广场</Link></footer>
