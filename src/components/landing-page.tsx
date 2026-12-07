@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import SiteHeader from "./site-header";
+import { withImageVariant } from "@/lib/image-variant";
 import "./landing-page.css";
 
 export type LandingPreview = {
@@ -43,7 +44,7 @@ function StoryboardPreview({ project }: { project: LandingPreview }) {
     <Link className="lp-storyboard-stage" href={href} aria-label={`查看《${project.title}》的创作过程`}>
       {failedImages.includes(shot.imageUrl) ? <span className="lp-image-unavailable">分镜图片暂不可用</span>
         // eslint-disable-next-line @next/next/no-img-element -- public media routes recheck visibility; reserve the image area in CSS
-        : <img key={shot.imageUrl} src={shot.imageUrl} alt={`分镜 ${shot.number}：${shot.narration}`} fetchPriority="high" onError={() => failed(shot.imageUrl)} />}
+        : <img key={shot.imageUrl} src={withImageVariant(shot.imageUrl, "preview")} alt={`分镜 ${shot.number}：${shot.narration}`} fetchPriority="high" decoding="async" onError={() => failed(shot.imageUrl)} />}
       <span className="lp-view-process"><Icon name="arrow" />查看创作过程</span>
     </Link>
     <div className="lp-storyboard-caption"><span className="chip">{project.style}</span><Link href={href}>{project.title}</Link></div>
@@ -51,7 +52,7 @@ function StoryboardPreview({ project }: { project: LandingPreview }) {
       {project.shots.map((item, index) => <button key={item.id} type="button" aria-pressed={index === active} aria-label={`查看分镜 ${item.number}：${item.narration}`} onClick={() => setActive(index)}>
         {failedImages.includes(item.imageUrl) ? <span className="lp-thumb-unavailable">分镜 {item.number}</span>
           // eslint-disable-next-line @next/next/no-img-element -- project-scoped media checks access on every request
-          : <img src={item.imageUrl} alt="" loading="lazy" onError={() => failed(item.imageUrl)} />}
+          : <img src={withImageVariant(item.imageUrl, "thumb")} alt="" loading="lazy" decoding="async" onError={() => failed(item.imageUrl)} />}
         <span className="lp-shot-number">{String(item.number).padStart(2, "0")}</span>
       </button>)}
     </div>
@@ -80,8 +81,8 @@ export default function LandingPage({ showcase, preview, signedIn = false, creat
       <section className="lp-hero lp-container" aria-labelledby="landing-title">
         <div className="lp-hero-copy">
           <p className="lp-intro"><span aria-hidden="true" />让故事，从文字开始</p>
-          <h1 id="landing-title">把一段文案，<br />做成一条<br /><span>好视频。</span></h1>
-          <p className="lp-description">分镜、画面、配音、字幕，一站完成。<br />从第一个想法，到可以分享的作品。</p>
+          <h1 id="landing-title">让你的文案，<br /><span>有画面，有声音。</span></h1>
+          <p className="lp-description">写下想法或挑选热榜选题，AI 自动完成<br />分镜、画面、配音、字幕与音效。</p>
           <div className="lp-hero-actions">{createAction ?? <Link href="/login" className="button primary large">开始创作<Icon name="arrow" /></Link>}<Link href="/public/projects" className="button secondary large">浏览创作广场</Link></div>
           {feedback}
           <p className="lp-hero-notes">项目自动保存<span aria-hidden="true">·</span>支持横竖屏</p>

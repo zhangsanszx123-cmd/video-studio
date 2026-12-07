@@ -34,6 +34,8 @@ npm test   # 分镜校验、项目迁移、时间轴对齐、字幕分组、文�
 
 ## 启动
 
+Windows 用户本地安装版的构建、API 配置、数据目录与发布方式见 [Windows 本地版](docs/windows-local-package.md)。导航菜单提供「使用文档」「下载」；安装用户填写自己的 API Key，程序包不包含平台密钥。网站部署需另外发布安装包文件，Git 推送只更新代码。
+
 需要 Node.js 20.9+（当前使用 Node 24）。在项目目录运行：
 
 ```powershell

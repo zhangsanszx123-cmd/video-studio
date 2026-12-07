@@ -34,6 +34,12 @@ test("fileRangeResponse streams the requested slice from disk and matches the bu
       assert.equal(await streamed.text(), await buffered.text());
     }
     assert.equal((await fileRangeResponse(req("bytes=50-"), file, {})).status, 416);
+    const tagged = await fileRangeResponse(req(), file, { "Cache-Control": "no-cache" }, { etagTag: "thumb" });
+    const etag = tagged.headers.get("etag");
+    assert.ok(etag);
+    const notModified = await fileRangeResponse(new Request("http://x/", { headers: { "if-none-match": etag } }), file, { "Cache-Control": "no-cache" }, { etagTag: "thumb" });
+    assert.equal(notModified.status, 304);
+    assert.equal(await notModified.text(), "");
     await assert.rejects(fileRangeResponse(req(), path.join(dir, "missing.bin"), {}));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

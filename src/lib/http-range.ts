@@ -23,11 +23,29 @@ export function rangeResponse(request: Request, bytes: Buffer, headers: Record<s
   return new Response(new Uint8Array(bytes.subarray(range.start, range.end + 1)), { status: 206, headers: { ...base, "Content-Range": `bytes ${range.start}-${range.end}/${bytes.length}`, "Content-Length": String(range.end - range.start + 1) } });
 }
 
+export function fileEtag(size: number, mtimeMs: number, tag = "") {
+  return `"${size.toString(36)}-${Math.trunc(mtimeMs).toString(36)}${tag ? `-${tag}` : ""}"`;
+}
+
+export function etagMatches(header: string | null, etag: string) {
+  if (!header) return false;
+  const target = etag.replace(/^W\//, "");
+  return header.split(",").some(part => {
+    const token = part.trim();
+    return token === "*" || token.replace(/^W\//, "") === target;
+  });
+}
+
 /** Like rangeResponse, but streams from disk so large files are never held in memory. Throws if the file is missing. */
-export async function fileRangeResponse(request: Request, file: string, headers: Record<string, string>) {
-  const { size } = await stat(file);
-  const base = { ...headers, "Accept-Ranges": "bytes" };
-  const range = parseRange(request.headers.get("range"), size);
+export async function fileRangeResponse(request: Request, file: string, headers: Record<string, string>, options?: { etagTag?: string }) {
+  const { size, mtimeMs } = await stat(file);
+  const etag = headers.ETag || headers.etag || (options?.etagTag !== undefined ? fileEtag(size, mtimeMs, options.etagTag) : undefined);
+  const base = { ...headers, ...(etag ? { ETag: etag } : {}), "Accept-Ranges": "bytes" };
+  const rangeHeader = request.headers.get("range");
+  if (etag && !rangeHeader && etagMatches(request.headers.get("if-none-match"), etag)) {
+    return new Response(null, { status: 304, headers: base });
+  }
+  const range = parseRange(rangeHeader, size);
   if (range === "invalid") return unsatisfiable(size);
   const body = (options?: { start: number; end: number }) => Readable.toWeb(createReadStream(file, options)) as unknown as ReadableStream;
   if (!range) return new Response(body(), { headers: { ...base, "Content-Length": String(size) } });

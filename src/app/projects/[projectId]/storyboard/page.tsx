@@ -14,6 +14,7 @@ import { normalizeStoryboardModel, storyboardModels } from "@/lib/storyboard-mod
 import { previewProps } from "@/lib/preview";
 import { packOf } from "@/lib/style-packs";
 import { charsPerSecond, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
+import { withImageVariant } from "@/lib/image-variant";
 
 export default function Storyboard() {
   const { project, update, save, saveState, locked, setLocked, readOnly, publicSnapshot } = useProject(); const router = useRouter();
@@ -185,7 +186,7 @@ export default function Storyboard() {
         return <button type="button" key={s.id} aria-current={i === selectedIndex ? "true" : undefined} onClick={() => setSelectedId(s.id)} title={s.narration} className="workbench-frame">
           <span className="frame-image">
             {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
-            {imageDone(state) ? <img src={state!.url} alt="" /> : <span>{status}</span>}
+            {imageDone(state) ? <img src={withImageVariant(state!.url!, "thumb")} alt="" loading="lazy" decoding="async" /> : <span>{status}</span>}
           </span><span className="frame-caption"><strong>{String(i + 1).padStart(2, "0")}</strong><span>{s.narration}</span><small>{seconds[i].toFixed(1)}s · {status}</small></span>
         </button>;
       })}</nav>

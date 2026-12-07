@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
-import LandingPage, { type LandingPreview } from "./landing-page";
-import { useEffect,useRef,useState,type ReactNode } from "react";
+import SiteHeader from "./site-header";
+import { useEffect,useRef,useState } from "react";
 import { defaultConfig,isProjectId,projectSteps,type Project } from "@/lib/projects";
+import { withImageVariant } from "@/lib/image-variant";
 
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
 function stageOf(p:Project){if(p.finalVideoId)return {label:"已成片",value:3};if(!p.shots.length)return {label:p.text.trim()?"待拆分镜":"待写文案",value:p.text.trim()?.5:0};const done=Object.keys(p.tasks).length/p.shots.length;return {label:p.step===3?"待合成":"制作分镜",value:1+Math.min(1,done)};}
@@ -20,7 +21,7 @@ async function importLegacy({board,draft}:Legacy):Promise<Project>{
   return migrated;
 }
 
-export default function Projects({account,showcase,preview}: {account: {legacyWorkspace: boolean} | null;showcase?:ReactNode;preview?:LandingPreview}){
+export default function Projects({account}: {account: {legacyWorkspace: boolean} | null}){
   const signedIn=account!==null;
   const legacyWorkspace=account?.legacyWorkspace??false;
   const started=useRef(false),createPending=useRef(false);const [projects,setProjects]=useState<Project[]>([]),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[query,setQuery]=useState(""),[error,setError]=useState("");
@@ -76,18 +77,18 @@ export default function Projects({account,showcase,preview}: {account: {legacyWo
   }
   const filtered=projects.filter(p=>`${p.name} ${p.text} ${p.meta?.title||""}`.includes(query.trim()));
   const href=(p:Project)=>`/projects/${p.id}/${projectSteps[(p.shots.length?p.step:1)-1].slug}`;
-  return <LandingPage signedIn={signedIn} preview={preview} showcase={showcase}
-    createAction={signedIn ? <button className="button primary large" disabled={creating} onClick={create}>{creating?"正在创建…":"开始创作"}<span aria-hidden="true">→</span></button> : undefined}
-    feedback={createError ? <div className="banner is-error lp-create-error" role="alert">{createError}</div> : undefined}>
-      {signedIn&&<section className="lp-projects lp-container" id="my-projects" aria-label="我的项目">
-      <div className="section-bar"><h2>我的项目 <span className="count">{projects.length}</span></h2><input className="input search" type="search" aria-label="搜索项目" placeholder="搜索名称、标题或文案" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+  return <div className="lp">
+    <SiteHeader signedIn={signedIn} active="projects" />
+    <main className="lp-projects lp-container" id="my-projects" aria-label="我的项目">
+      <div className="section-bar"><div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}><h2>我的项目 <span className="count">{projects.length}</span></h2><button className="button primary" disabled={creating} onClick={create}>{creating?"正在创建…":"新建视频项目"}</button></div><input className="input search" type="search" aria-label="搜索项目" placeholder="搜索名称、标题或文案" value={query} onChange={e=>setQuery(e.target.value)}/></div>
       <p className="field-note">项目默认私有。选择“公开到广场”后，任何人都能查看文案、分镜提示词、图片、配音和成片，后续保存的修改同步展示。编辑和制作仍仅限作者。</p>
+      {createError&&<div className="banner is-error" role="alert">{createError}</div>}
       {error&&<div className="banner is-error" role="alert">{error}</div>}
       {loading?<div className="project-grid" aria-busy>{[0,1,2].map(i=><div key={i} className="project-card skeleton"/>)}</div>
       :filtered.length?<div className="project-grid">{filtered.map(p=>{const stage=stageOf(p);return <div key={p.id} className="project-card-wrap"><Link className="project-card" href={href(p)}>
         <div className={`project-cover ratio-${p.config.ratio==="16:9"?"wide":"tall"}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- local asset route, no optimisation needed */}
-          {p.coverUrl?<img src={p.coverUrl} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>:<span className="cover-empty" aria-hidden>{(p.meta?.coverText||p.name).slice(0,6)}</span>}
+          {p.coverUrl?<img loading="lazy" decoding="async" src={withImageVariant(p.coverUrl, "thumb")} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>:<span className="cover-empty" aria-hidden>{(p.meta?.coverText||p.name).slice(0,6)}</span>}
           <span className="chip on-media">{p.config.ratio}</span>
         </div>
         <div className="project-body">
@@ -99,6 +100,6 @@ export default function Projects({account,showcase,preview}: {account: {legacyWo
       </Link><div className="project-sharing"><button type="button" className="link-button" disabled={sharing!==null} onClick={()=>share(p)}>{sharing===p.id?"保存中…":p.isPublic?"取消公开":"公开到广场"}</button>{p.isPublic?<Link href={`/public/projects/${p.id}`} className="link-button">查看广场作品 ↗</Link>:<span className="muted">仅自己可见</span>}</div><button type="button" className="card-delete" aria-label={`删除项目 ${p.meta?.title||p.name}`} title="删除项目" onClick={()=>remove(p)}>删除</button></div>;})}</div>
       :<div className="empty-state"><h2>{query?"没有匹配的项目":"还没有项目"}</h2><p>{query?"换个关键词试试。":"新建一个项目，粘贴你的口播文案就能开始。"}</p>{!query&&<button className="button primary" disabled={creating} onClick={create}>新建视频项目</button>}</div>}
       {hasLegacy&&<p className="legacy-note muted">这个浏览器里还保存着旧版草稿。<button className="link-button" onClick={reimport}>重新导入旧版草稿</button></p>}
-      </section>}
-  </LandingPage>;
+    </main>
+  </div>;
 }

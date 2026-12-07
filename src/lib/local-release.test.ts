@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { localRelease } from "./local-release";
+test("download metadata accepts only a present installer with matching size and rejects traversal", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "yingke-release-"));
+  const previous = process.env.VIDEO_STUDIO_DOWNLOAD_DIR;
+  process.env.VIDEO_STUDIO_DOWNLOAD_DIR = root;
+  t.after(async () => { if (previous === undefined) delete process.env.VIDEO_STUDIO_DOWNLOAD_DIR; else process.env.VIDEO_STUDIO_DOWNLOAD_DIR = previous; await rm(root, { recursive: true, force: true }); });
+  assert.equal(await localRelease(), null);
+  const entry = { file: "Yingke-Setup-0.1.0-win-x64.exe", version: "0.1.0", bytes: 4, sha256: "a".repeat(64) };
+  await writeFile(path.join(root, entry.file), "test");
+  await writeFile(path.join(root, "windows.json"), JSON.stringify(entry));
+  assert.equal((await localRelease())?.bytes, 4);
+  await writeFile(path.join(root, "windows.json"), JSON.stringify({ ...entry, file: "../settings.json" }));
+  assert.equal(await localRelease(), null);
+  await writeFile(path.join(root, "windows.json"), JSON.stringify({ ...entry, bytes: 99 }));
+  assert.equal(await localRelease(), null);
+});

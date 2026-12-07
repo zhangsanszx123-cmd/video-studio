@@ -6,6 +6,7 @@ import type { Project } from "./projects";
 import type { TimedWord } from "./subtitles";
 import type { ImageState } from "./client";
 import { publicProjectApi } from "./public-workbench-types";
+import { withImageVariant } from "./image-variant";
 
 type Speech = { id: string; words: TimedWord[]; seconds: number };
 
@@ -14,7 +15,7 @@ export function previewProps(project: Project, states: Record<string, ImageState
   const shots = options.shots || project.shots;
   const speech = options.speech;
   const words = speech?.words.length ? speech.words : estimateWords(shots.map(s => s.narration).join(""), charsPerSecond(project.config.speechSpeed));
-  const image = (shot: Shot) => { const s = states[project.tasks[shot.id]]; return s?.status === "completed" && s.url ? s.url : ""; };
+  const image = (shot: Shot) => { const s = states[project.tasks[shot.id]]; return s?.status === "completed" && s.url ? withImageVariant(s.url, "preview") : ""; };
   const props = buildFinalProps({
     ratio: project.config.ratio, pace: project.config.pace, style: project.config.style, shots, meta: project.meta, words, audioSeconds: speech?.seconds || 0, imageSrc: image,
     render: { ...project.render, showHook: options.hook ?? project.render.showHook, showEndCard: options.endCard ?? project.render.showEndCard },

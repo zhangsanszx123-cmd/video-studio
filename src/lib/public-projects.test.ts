@@ -79,8 +79,15 @@ test("public projects are owner opt-in, anonymous read-only, scoped to current m
   await assert.rejects(getPublicProject("../accounts"));
   const response = await publicMediaGET(new Request("http://localhost/api/public/test", { headers: { range: "bytes=2-5" } }), { params: Promise.resolve({ projectId: project.id, kind: "video" }) });
   assert.equal(response.status, 206);
-  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("cache-control"), "no-cache");
   assert.equal(await response.text(), "2345");
+  const img200 = await publicMediaGET(new Request("http://localhost/api/public/test?shot=1&variant=invalid"), { params: Promise.resolve({ projectId: project.id, kind: "image" }) });
+  assert.equal(img200.status, 200);
+  assert.equal(img200.headers.get("cache-control"), "no-cache");
+  const imgEtag = img200.headers.get("etag");
+  assert.ok(imgEtag);
+  const img304 = await publicMediaGET(new Request("http://localhost/api/public/test?shot=1", { headers: { "if-none-match": imgEtag } }), { params: Promise.resolve({ projectId: project.id, kind: "image" }) });
+  assert.equal(img304.status, 304);
   await inWorkspace(owner, () => updateProject(project.id, { finalVideoId: wrongVideo }));
   await assert.rejects(publicProjectMedia(project.id, "video"));
   await inWorkspace(owner, () => updateProject(project.id, { finalVideoId: video, isPublic: false }));
@@ -91,8 +98,9 @@ test("public projects are owner opt-in, anonymous read-only, scoped to current m
   const revokedData = await publicDataGET(new Request("http://localhost/api/public/test"), { params: Promise.resolve({ projectId: project.id, kind: "snapshot" }) });
   assert.equal(revokedData.status, 404);
   for (const kind of ["image", "video", "speech"]) await assert.rejects(publicProjectMedia(project.id, kind, 1));
-  const revoked = await publicMediaGET(new Request("http://localhost/api/public/test?shot=1"), { params: Promise.resolve({ projectId: project.id, kind: "image" }) });
+  const revoked = await publicMediaGET(new Request("http://localhost/api/public/test?shot=1", { headers: { "if-none-match": imgEtag } }), { params: Promise.resolve({ projectId: project.id, kind: "image" }) });
   assert.equal(revoked.status, 404);
+  assert.equal(revoked.headers.get("cache-control"), "no-store");
   await inWorkspace(owner, () => updateProject(project.id, { isPublic: true }));
   await inWorkspace(owner, () => deleteProject(project.id));
   await assert.rejects(getPublicProject(project.id));

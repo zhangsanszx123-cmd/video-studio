@@ -1,16 +1,27 @@
 // Shared by Next route handlers and standalone render scripts, so no "server-only" import here.
-import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { workspaceRoot } from "./studio-data";
 import { IMAGE_DOWNLOAD_MS, IMAGE_PROVIDER_QUERY_MS } from "./image-timeouts";
 import { withLock } from "./lock";
+import type { ImageVariant } from "./image-variant";
+
+const execute = promisify(execFile);
 
 export function withImageAssetMutation<T>(id: string, run: () => Promise<T>) {
   return withLock(`image-asset:${workspaceRoot()}:${validTaskId(id)}`, run);
 }
 
 export const assetDirectory = () => path.join(workspaceRoot(), "assets");
+export const assetVariantDirectory = () => path.join(workspaceRoot(), "asset-variants");
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const variantSpecs: Record<ImageVariant, { maxSide: number; webpQuality: string; jpegQuality: string }> = {
+  thumb: { maxSide: 640, webpQuality: "78", jpegQuality: "5" },
+  preview: { maxSide: 1280, webpQuality: "82", jpegQuality: "4" },
+};
 const extensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 export const assetTypes: Record<string, string> = Object.fromEntries(Object.entries(extensions).map(([type, ext]) => [ext, type]));
 
@@ -76,7 +87,7 @@ export async function rememberImageTask(taskId: string) {
 export async function queryImageTask(taskId: string): Promise<ProviderTask> {
   await access(imageTaskMarker(taskId)).catch(() => { throw new Error("图片任务不存在，请重新生成。"); });
   const key = process.env.TOAPIS_API_KEY?.trim();
-  if (!key) throw new Error("请在 .env.local 中配置 TOAPIS_API_KEY");
+  if (!key) throw new Error(process.env.YINGKE_LOCAL_MODE === "1" ? "请在“API 配置”中填写 TOAPIS_API_KEY" : "请在 .env.local 中配置 TOAPIS_API_KEY");
   const base = (process.env.TOAPIS_BASE_URL || "https://toapis.cn/v1").replace(/\/$/, "");
   const response = await fetch(`${base}/images/generations/${encodeURIComponent(validTaskId(taskId))}`, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(IMAGE_PROVIDER_QUERY_MS) });
   if (!response.ok) throw new Error(`图片任务查询失败（HTTP ${response.status}），请稍后重试。`);
@@ -96,4 +107,65 @@ export async function ensureImageAsset(taskId: string) {
 export async function readImageAsset(taskId: string) {
   const file = await ensureImageAsset(taskId);
   return { file, type: assetTypes[path.extname(file).slice(1)], data: await readFile(/*turbopackIgnore: true*/ file) };
+}
+
+async function cachedVariant(taskId: string, variant: ImageVariant, sourceMtimeMs: number) {
+  const dir = assetVariantDirectory();
+  for (const [ext, type] of [["webp", "image/webp"], ["jpg", "image/jpeg"]] as const) {
+    const candidate = path.join(dir, `${taskId}.${variant}.${ext}`);
+    const info = await stat(candidate).catch(() => null);
+    if (info?.isFile() && info.size > 0 && info.mtimeMs >= sourceMtimeMs) return { file: candidate, type };
+  }
+  return undefined;
+}
+
+async function encodeVariant(sourceFile: string, targetFile: string, variant: ImageVariant, format: "webp" | "jpg") {
+  const spec = variantSpecs[variant];
+  const scale = `scale='min(${spec.maxSide},iw)':'min(${spec.maxSide},ih)':force_original_aspect_ratio=decrease`;
+  const tempFile = `${targetFile}.${randomUUID()}.tmp`;
+  const args = format === "webp"
+    ? ["-y", "-v", "error", "-i", sourceFile, "-vf", scale, "-frames:v", "1", "-c:v", "libwebp", "-quality", spec.webpQuality, "-f", "webp", tempFile]
+    : ["-y", "-v", "error", "-i", sourceFile, "-vf", scale, "-frames:v", "1", "-c:v", "mjpeg", "-q:v", spec.jpegQuality, "-f", "image2", tempFile];
+  try {
+    await execute(process.env.FFMPEG_PATH || "ffmpeg", args, { windowsHide: true, timeout: 30_000 });
+    const info = await stat(tempFile);
+    if (!info.isFile() || info.size <= 0) throw new Error("Empty image variant");
+    await rename(tempFile, targetFile);
+  } catch (error) {
+    await rm(tempFile, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+/** Returns a cached WebP/JPEG downscaled variant on demand, falling back to the original file if transcoding is unavailable. */
+export async function resolveImageVariant(taskId: string, sourceFile: string, variant?: ImageVariant): Promise<{ file: string; type: string }> {
+  const original = { file: sourceFile, type: assetTypes[path.extname(sourceFile).slice(1)] || "application/octet-stream" };
+  if (!variant) return original;
+  validTaskId(taskId);
+  const sourceStat = await stat(sourceFile);
+  const hit = await cachedVariant(taskId, variant, sourceStat.mtimeMs);
+  if (hit) return hit;
+  return withLock(`image-variant:${workspaceRoot()}:${taskId}:${variant}`, async () => {
+    const retryHit = await cachedVariant(taskId, variant, sourceStat.mtimeMs);
+    if (retryHit) return retryHit;
+    await mkdir(assetVariantDirectory(), { recursive: true });
+    const webpTarget = path.join(assetVariantDirectory(), `${taskId}.${variant}.webp`);
+    try {
+      await encodeVariant(sourceFile, webpTarget, variant, "webp");
+      return { file: webpTarget, type: "image/webp" };
+    } catch {
+      const jpgTarget = path.join(assetVariantDirectory(), `${taskId}.${variant}.jpg`);
+      try {
+        await encodeVariant(sourceFile, jpgTarget, variant, "jpg");
+        return { file: jpgTarget, type: "image/jpeg" };
+      } catch {
+        return original;
+      }
+    }
+  });
+}
+
+export async function resolveImageAsset(taskId: string, variant?: ImageVariant) {
+  const source = await ensureImageAsset(taskId);
+  return resolveImageVariant(taskId, source, variant);
 }

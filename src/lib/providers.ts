@@ -2,7 +2,7 @@ import "server-only";
 
 export function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
-  if (!value) throw new Error(`请在 .env.local 中配置 ${name}`);
+  if (!value) throw new Error(process.env.YINGKE_LOCAL_MODE === "1" ? `请在“API 配置”中填写 ${name}` : `请在 .env.local 中配置 ${name}`);
   return value;
 }
 

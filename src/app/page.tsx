@@ -1,4 +1,4 @@
-import Projects from "@/components/projects-home";
+import SignedInLanding from "@/components/signed-in-landing";
 import LandingPage from "@/components/landing-page";
 import { currentAccount } from "@/lib/session";
 import CreativeSquarePreview from "@/components/creative-square-preview";
@@ -17,6 +17,5 @@ export default async function Home() {
     shots: featured.shots.flatMap((shot, index) => shot.imageUrl ? [{ id: shot.id, imageUrl: shot.imageUrl, narration: shot.narration, number: index + 1 }] : []).slice(0, 4),
   } : undefined;
   if (!user) return <LandingPage showcase={showcase} preview={preview} />;
-  const account = { legacyWorkspace: user.legacyWorkspace };
-  return <Projects key={user.id} account={account} showcase={showcase} preview={preview} />;
+  return <SignedInLanding key={user.id} showcase={showcase} preview={preview} />;
 }

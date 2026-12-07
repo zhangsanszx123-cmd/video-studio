@@ -4,6 +4,7 @@ import { motionOptions, shotTypes, transitionOptions, type Motion, type Shot, ty
 import { imageDone, imageFailed, type ImageState } from "@/lib/client";
 import { charsPerSecond } from "@/lib/script-check";
 import { packLooks, type Pack } from "@/lib/style-packs";
+import { withImageVariant } from "@/lib/image-variant";
 
 type Props = {
   shot: Shot; index: number; count: number; ratio: string; image?: ImageState; hasTask: boolean; stale: boolean; submitting: boolean; disabled: boolean;
@@ -38,9 +39,9 @@ export default function ShotCard({ shot, index, count, ratio, image, hasTask, st
     <div className="shot-media">
     <div className={`shot-thumb ratio-${ratio === "16:9" ? "wide" : "tall"}`}>
       {imageDone(image)
-        ? <button type="button" className="thumb-button" onClick={() => onZoom(image!.url!)} aria-label={`查看分镜 ${index + 1} 大图`}>
+        ? <button type="button" className="thumb-button" onClick={() => onZoom(withImageVariant(image!.url!, "preview"))} aria-label={`查看分镜 ${index + 1} 大图`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
-            <img src={image!.url} alt="" />
+            <img src={withImageVariant(image!.url!, "preview")} alt="" decoding="async" />
           </button>
         : <div className="thumb-empty" role="status">{pending ? <span className="spinner" aria-hidden /> : null}<span>{image?.status === "query_error" ? "正在重查原任务，不会重新生图" : imageFailed(image) ? image?.error || "生成失败" : pending ? "正在生成画面" : "还没有画面"}</span>{pending && <progress max={100} value={image?.progress || 0} aria-label="生图进度" />}</div>}
       {workbench && <><button className="shot-arrow previous" aria-label="上一镜" disabled={index === 0} onClick={onPrevious}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg></button><button className="shot-arrow next" aria-label="下一镜" disabled={index === count - 1} onClick={onNext}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button></>}

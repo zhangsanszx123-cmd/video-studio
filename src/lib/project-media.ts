@@ -130,6 +130,10 @@ export async function cleanProjectMedia(project: Project, others: Project[]) {
     if (protectedRefs[kind].includes(id)) continue;
     if (kind === "assets") {
       await checked("image-tasks", id);
+      for (const name of await names(await checked("asset-variants"))) if (name.startsWith(`${id}.`)) {
+        const variantFile = await checked("asset-variants", name);
+        if (!(await lstat(variantFile)).isFile()) throw new Error("素材文件类型异常，已停止删除。");
+      }
       images.push(id);
     }
     for (const name of await names(await checked(kind))) if (name.startsWith(`${id}.`)) {
@@ -153,6 +157,7 @@ export async function cleanProjectMedia(project: Project, others: Project[]) {
     // Revoke before deleting: a download started earlier cannot repopulate the cache afterwards.
     await rm(await checked("image-tasks", id), { force: true });
     for (const name of await names(await checked("assets"))) if (name.startsWith(`${id}.`)) await rm(await checked("assets", name), { force: true });
+    for (const name of await names(await checked("asset-variants"))) if (name.startsWith(`${id}.`)) await rm(await checked("asset-variants", name), { force: true });
   });
   for (const directory of directories) await rm(directory, { recursive: true, force: true });
 }

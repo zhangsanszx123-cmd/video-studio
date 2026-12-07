@@ -48,7 +48,7 @@ export function studioRoute<Args extends [Request, ...unknown[]]>(handler: (...a
     }
     return inWorkspace(user, async () => {
       const response = await handler(...args);
-      response.headers.set("Cache-Control", headers["Cache-Control"]);
+      if (!response.headers.has("Cache-Control")) response.headers.set("Cache-Control", headers["Cache-Control"]);
       return response;
     });
   };

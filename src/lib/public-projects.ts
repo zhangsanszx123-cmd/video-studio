@@ -1,7 +1,8 @@
 import "server-only";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { findImageAsset, assetTypes } from "./assets";
+import { findImageAsset, resolveImageVariant } from "./assets";
+import type { ImageVariant } from "./image-variant";
 import { getProject, listProjects } from "./project-store";
 import { isProjectId, type Project } from "./projects";
 import { inWorkspace, studioRoot } from "./studio-data";
@@ -37,14 +38,14 @@ export async function locatePublicProject(id: string): Promise<Located> {
 const mediaUrl = (id: string, kind: string) => `/api/public/projects/${id}/media/${kind}`;
 const exists = async (file: string) => stat(file).then(s => s.isFile(), () => false);
 
-export async function publicProjectMedia(id: string, kind: string, shotId?: number, slot?: string) {
+export async function publicProjectMedia(id: string, kind: string, shotId?: number, slot?: string, variant?: ImageVariant) {
   const { owner, project } = await locatePublicProject(id);
   return inWorkspace(owner, async () => {
     if (kind === "image") {
       const shot = project.shots.find(s => s.id === shotId);
       const task = shot && project.tasks[shot.id];
       const file = task ? await findImageAsset(task) : undefined;
-      if (file) return { file, type: assetTypes[path.extname(file).slice(1)] };
+      if (file && task) return resolveImageVariant(task, file, variant);
     }
     if (["video", "final-cover", "srt"].includes(kind) && project.finalVideoId) {
       const job = readJob(project.finalVideoId);
