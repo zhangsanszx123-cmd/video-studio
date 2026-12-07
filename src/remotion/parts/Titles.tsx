@@ -10,8 +10,8 @@ export function balance(text: string, perLine: number) {
   return [chars.slice(0, half).join(""), chars.slice(half).join("")];
 }
 
-/** Big punch-in hook for the first seconds, then a persistent title strip at the top. */
-export function HookAndTitle({ hook, title, endAt }: { hook: string; title: string; endAt: number }) {
+/** Big punch-in hook for the first seconds; the picture stays clear afterwards. */
+export function OpeningHook({ hook }: { hook: string }) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const vertical = height > width;
@@ -31,14 +31,6 @@ export function HookAndTitle({ hook, title, endAt }: { hook: string; title: stri
         {lines.map((line, i) => <div key={i} style={{ fontFamily: FONT, fontWeight: 900, fontSize: size, lineHeight: 1.18, color: i === 0 ? "#FFE14D" : "#fff", ...stroke(size * .14, "#111"), textShadow: `0 ${size * .08}px 0 #FF3D6E, 0 ${size * .14}px ${size * .3}px rgba(0,0,0,.6)` }}>{line}</div>)}
       </div>
     </AbsoluteFill>);
-  }
-  const label = title || hook;
-  if (label && frame >= hookEnd - 2 && frame < endAt) {
-    const enter = spring({ frame: frame - (hook ? hookEnd - 2 : 0), fps, config: { damping: 16, stiffness: 140 } });
-    const size = 50 * unit;
-    out.push(<div key="title" style={{ position: "absolute", top: vertical ? "6.2%" : "5%", left: 0, right: 0, display: "flex", justifyContent: "center", opacity: enter, transform: `translateY(${(1 - enter) * -40}px)` }}>
-      <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: size, color: "#fff", padding: `${size * .28}px ${size * .7}px`, borderRadius: size, background: "linear-gradient(90deg, rgba(255,61,110,.92), rgba(140,82,255,.92))", boxShadow: "0 10px 40px rgba(0,0,0,.35)", maxWidth: "86%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div>
-    </div>);
   }
   return <AbsoluteFill style={{ pointerEvents: "none" }}>{out}</AbsoluteFill>;
 }

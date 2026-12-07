@@ -9,6 +9,7 @@ import { withLock } from "./lock";
 import { normalizeVisualStyle } from "./visual-styles";
 import { cleanProjectMedia, forgetProjectMedia, rememberProjectMedia } from "./project-media";
 import { withWorkspaceMutation } from "./workspace-mutation";
+import { packOf, renderDefaults } from "./style-packs";
 const directory=()=>path.join(workspaceRoot(),"projects");
 function file(id:string){if(!isProjectId(id))throw new Error("项目ID无效。");return path.join(directory(),`${id}.json`);}
 export async function getProject(id:string):Promise<Project>{const p=normalizeProject(JSON.parse(await readFile(file(id),"utf8")));p.config.style=normalizeVisualStyle(p.config.style);return p;}
@@ -25,7 +26,15 @@ export async function listProjects({ purgeAbandoned = true } = {}){
   for(const p of abandoned){try{if(await discardEmptyProject(p.id))removed.add(p.id);}catch{ /* Keep a project visible when cleanup cannot safely complete. */ }}
   return projects.filter(p=>!removed.has(p.id)).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
-export function createProject(input:unknown){return withWorkspaceMutation(async()=>{const now=Date.now();const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:{...defaultRender},revision:0};return write(apply(p,input));});}
+export function createProject(input:unknown){return withWorkspaceMutation(async()=>{
+  const requested=(input&&typeof input==="object"?input:{}) as {config?:{style?:unknown};render?:Partial<Project["render"]>};
+  const initialRender={...defaultRender,...renderDefaults(packOf(requested.config?.style??defaultConfig.style))};
+  const now=Date.now();
+  const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:initialRender,revision:0};
+  const project=apply(p,input);
+  if(requested.render&&typeof requested.render==="object")project.render=normalizeRender({...initialRender,...requested.render});
+  return write(project);
+});}
 function apply(project:Project,value:unknown):Project {
   if(!value || typeof value!=="object")return project;
   const input=value as Record<string,unknown>;const next={...project};

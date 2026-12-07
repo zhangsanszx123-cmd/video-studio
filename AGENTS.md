@@ -18,10 +18,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Storyboard engine: `src/lib/storyboard.ts` (prompt + validation; narration must equal source text ignoring punctuation; one retry with feedback).
 - Final video: `src/remotion/FinalVideo.tsx` + `parts/*`, props built by `src/lib/final-props.ts` (shared by the browser Player preview and `scripts/render-final.mts`). Assets are copied into `.local/render/<jobId>` (Remotion publicDir, referenced as `static:<file>`).
-- Packaged styles: a visual style with `pack` (`src/lib/style-packs.ts`) also swaps the packaging — `buildFinalProps({style})` forces transitions/gentle camera and adds `pack`/`emphases`/`watermark`; `FinalVideo` renders `parts/Intro`, `Watermark`, `Emphasis` instead of the viral title strip/grain. Regular styles must keep identical props (tested in `style-packs.test.ts`).
+- Packaged styles: a visual style with `pack` (`src/lib/style-packs.ts`) also swaps the packaging — `buildFinalProps({style})` forces transitions/gentle camera and adds `pack`/`emphases`/`watermark`; `FinalVideo` renders `parts/Intro`, `Watermark`, `Emphasis` instead of the ordinary opening hook/grain. Regular styles must keep identical props (tested in `style-packs.test.ts`). Ordinary styles have no persistent top title strip; `render-signature.ts` marks that layout so older MP4s are treated as historical exports.
 - Offline render scripts that import Remotion must run with `node --import tsx` (no `--conditions react-server`, which breaks Remotion's React import).
 - Shot timing comes from TTS word timestamps (`src/lib/timeline.ts`); legacy speech assets without `words` fall back to caption-level timing.
 - Caption fonts: `src/lib/caption-fonts.ts` is the allowlist; original OFL fonts, licenses and source checksums live in `public/fonts/captions/`. `render.captionFont` flows through final props. The final-video API copies the selected file into the task publicDir; `parts/fonts.ts` waits for it before capturing frames and fails on load errors instead of silently exporting a fallback. Caption font selection does not change title/cover fonts.
+- Docker 渲染运行依赖单独锁定在 `docker/render/package.json` / `package-lock.json`，与 Next.js standalone 合并后一次复制到最终镜像。升级共享依赖时同步两份清单/锁文件，执行 `node scripts/check-render-deps.mjs`；Docker 构建也强制检查。试渲染禁用打包缓存并使用 `/tmp` tmpfs，避免验证产物进入镜像层；正式渲染仍保留缓存。
 
 ## Context and handoff / 上下文与交接
 

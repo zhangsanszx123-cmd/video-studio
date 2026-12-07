@@ -5,7 +5,7 @@ import { useProject } from "@/components/project-provider";
 import StylePicker from "@/components/style-picker";
 import { genres, platforms, type StudioConfig } from "@/lib/contracts";
 import { checkScript, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
-import { applyStyle, packOf } from "@/lib/style-packs";
+import { applyStyle } from "@/lib/style-packs";
 
 // Simple interface symbols, rather than platform brand marks.
 const optionIcons: Record<string, string> = {
@@ -51,7 +51,6 @@ export default function Setup() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [moving, setMoving] = useState(false);
-  const [styleNotice, setStyleNotice] = useState("");
   const config = project.config;
   const disabled = locked || moving;
   const setConfig = (patch: Partial<StudioConfig>) => update(p => ({ config: { ...p.config, ...patch } }));
@@ -59,11 +58,7 @@ export default function Setup() {
   const setSpeed = (value: number) => update(p => ({ config: { ...p.config, speechSpeed: normalizeSpeed(value) }, ...(p.speechId ? { speechStale: true } : {}) }));
   const report = checkScript(project.text, config.platform, config.speechSpeed);
   function chooseStyle(style: string) {
-    const before = packOf(config.style), after = packOf(style);
     update(p => applyStyle(p, style));
-    if (before === after) { setStyleNotice(""); return; }
-    const images = Object.keys(project.tasks).length ? "已有画面不会自动换风格，可在分镜页重新生成。" : "";
-    setStyleNotice(after ? `已套用「${style}」的字幕、开场、水印和转场，分镜密度已同步调整。${images}` : `已恢复默认成片包装。${images}`);
   }
   async function next() {
     if (!project.text.trim()) { setError("请先输入文案。"); return; }
@@ -86,7 +81,6 @@ export default function Setup() {
         <Segmented label="内容类型" value={config.genre || "知识"} disabled={disabled} options={genres.map(g => ({ value: g, label: g }))} onChange={genre => setConfig({ genre })} />
         <Segmented className="ratio-options" label="画面比例" value={config.ratio} disabled={disabled} options={[{ value: "16:9", label: "横屏", hint: "16:9" }, { value: "9:16", label: "竖屏", hint: "9:16" }] as const} onChange={ratio => setConfig({ ratio })} />
         <StylePicker value={config.style} disabled={disabled} onChange={chooseStyle} />
-        {styleNotice && <p className="setup-style-notice" role="status">{styleNotice}</p>}
         <div className="setup-detail-grid">
           <label className="field"><span>分镜密度</span><select className="input" value={config.shotDensity || "精简"} disabled={disabled} onChange={e => setConfig({ shotDensity: e.target.value as StudioConfig["shotDensity"] })}><option value="精简">精简 · 约60字一镜</option><option value="标准">标准 · 约35字一镜</option><option value="细致">细致 · 约20字一镜</option></select></label>
           <label className="field"><span>运镜力度</span><select className="input" value={config.pace} disabled={disabled} onChange={e => setConfig({ pace: e.target.value as StudioConfig["pace"] })}><option value="紧凑">紧凑</option><option value="标准">舒缓</option></select></label>

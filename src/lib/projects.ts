@@ -2,10 +2,11 @@ import { NEW_PROJECT_SPEED, normalizeSpeed } from "./script-check";
 import { normalizeCaptionFont } from "./caption-fonts";
 import { normalizeNarrationVolume } from "./audio-volume";
 import { normalizeStoryboardModel } from "./storyboard-models";
+import { DEFAULT_STYLE } from "./visual-styles";
 import { sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
-export const defaultConfig: StudioConfig = { ratio:"16:9",pace:"紧凑",style:"复古美漫",shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识",speechSpeed:NEW_PROJECT_SPEED };
+export const defaultConfig: StudioConfig = { ratio:"16:9",pace:"紧凑",style:DEFAULT_STYLE,shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识",speechSpeed:NEW_PROJECT_SPEED };
 export const defaultRender: RenderSettings = { narrationVolume:1,captionFont:"sans",captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6,sfxTransition:true,sfxKeyword:true,sfxOpening:true,sfxEnding:true,watermark:"" };
 export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
 export type Project = {

@@ -9,6 +9,10 @@ Runtime secrets are read only from deploy/runtime.env (mode 600). APP_URL is the
 
 The image includes FFmpeg/ffprobe, Chinese fonts, Remotion browser, renderer dependencies, source compositions and TSX child-process scripts. The browser is installed during CI, avoiding runtime external downloads. An offline video and cover render runs inside the image as the non-root runtime user before publishing. No paid model APIs are used by this check.
 
+Image assembly uses the traced Next.js standalone files plus a separate renderer installation from `docker/render/package.json` and its lockfile. It does not install the complete application dependency tree in the runtime image. `scripts/check-render-deps.mjs` checks renderer versions against the root manifest during Docker builds; update both manifests and lockfiles when upgrading shared dependencies. The renderer also includes `@next/env` and `server-only` for the administrator script. Dependencies are merged in an intermediate stage and copied once into the final image to avoid storing overwritten packages in separate layers.
+
+The build-time render smoke check disables bundler caching and mounts `/tmp` as tmpfs, keeping its bundle, video, cover and browser temporary files out of the image. Normal production rendering keeps its existing caching behavior. Chromium, FFmpeg, system libraries and all bundled caption fonts are retained.
+
 Caption fonts are bundled in `public/fonts/captions/` with OFL licenses and source checksums; keep the entire directory in the image. The final-video API copies the selected font into each render publicDir. Preview and export load the same local font file, without relying on installed system fonts or an external font CDN. Font selection applies to captions; title and cover fonts are independent.
 
 The server limits active render jobs and Remotion concurrency to one, app memory to 2 GiB, and CPU to 1.5 to preserve existing sites. Docker uses init and a 120-second stop grace period. Rendering tasks interrupted by a deployment can be regenerated from persistent source assets.

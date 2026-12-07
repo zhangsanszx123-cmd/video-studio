@@ -81,7 +81,7 @@ test("only the warm style asks the model for key sentences", () => {
 });
 
 test("switching into and out of a packaged style swaps packaging but keeps music", () => {
-  const project = { config: defaultConfig, render: { ...defaultRender, bgmId: "123e4567-e89b-42d3-a456-426614174000", bgmVolume: 0.2 } };
+  const project = { config: { ...defaultConfig, style: "复古美漫" }, render: { ...defaultRender, bgmId: "123e4567-e89b-42d3-a456-426614174000", bgmVolume: 0.2 } };
   const warm = applyStyle(project, "温情漫画解说");
   assert.equal(warm.config.style, "温情漫画解说");
   assert.equal(warm.config.shotDensity, "标准");

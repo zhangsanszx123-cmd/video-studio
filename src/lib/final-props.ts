@@ -37,7 +37,7 @@ export type FinalVideoProps = {
   sfx: SfxCue[]; sfxVolume: number;
   /** Camera energy: 1 for 紧凑, lower for 舒缓. */
   intensity?: number;
-  /** Packaged styles replace the viral packaging (title strip, grain, punch-ins) with their own. */
+  /** Packaged styles replace the opening hook, grain and punch-ins with their own. */
   pack?: Pack; transitionFrames?: number; hookSeconds?: number;
   watermark?: string; emphases?: EmphasisCue[];
   /** false skips the packaged opening (single-shot previews). */

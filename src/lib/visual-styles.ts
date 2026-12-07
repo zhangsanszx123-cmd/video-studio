@@ -88,7 +88,7 @@ export const packStyles: VisualStyle[] = [
     avoid: `${ANIME}、日式大眼萌系、粗黑描边、平涂硬边色块、冷色调、高饱和霓虹、阴森恐怖` },
 ];
 export const allVisualStyles = [...packStyles, ...visualStyles, ...legacyStyles];
-export const DEFAULT_STYLE = "复古美漫";
+export const DEFAULT_STYLE = "扁平美漫解说";
 export function normalizeVisualStyle(name: unknown): string {
   if (typeof name !== "string" || !name.trim()) return DEFAULT_STYLE;
   // Retired style name from early projects; it was a photographic look, so it maps to 写实电影.

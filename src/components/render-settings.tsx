@@ -129,7 +129,7 @@ export default function RenderSettings({ value, disabled, onChange, pack, tabbed
     </div>
     <div className="render-panel" {...panel("packaging")}>
     <fieldset className="field toggles"><legend>包装</legend>
-      <label className="toggle"><input type="checkbox" checked={value.showHook} disabled={disabled} onChange={e => onChange({ showHook: e.target.checked })} /><span>{pack ? "开场标题大字（条带揭示开场始终保留）" : "开头钩子大字，之后收为顶部标题条"}</span></label>
+      <label className="toggle"><input type="checkbox" checked={value.showHook} disabled={disabled} onChange={e => onChange({ showHook: e.target.checked })} /><span>{pack ? "开场标题大字（条带揭示开场始终保留）" : "开头钩子大字"}</span></label>
       <label className="toggle"><input type="checkbox" checked={value.showProgress} disabled={disabled} onChange={e => onChange({ showProgress: e.target.checked })} /><span>顶部进度条</span></label>
       <label className="toggle"><input type="checkbox" checked={value.showEndCard} disabled={disabled} onChange={e => onChange({ showEndCard: e.target.checked })} /><span>片尾关注卡（2 秒）</span></label>
       <label className="field"><span>顶部水印 / 声明文字（留空不显示）</span><input className="input" maxLength={30} value={value.watermark ?? ""} placeholder="例如：仅代表个人观点" disabled={disabled} onChange={e => onChange({ watermark: e.target.value })} /></label>

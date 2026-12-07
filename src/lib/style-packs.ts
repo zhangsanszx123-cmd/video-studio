@@ -26,6 +26,8 @@ const packRender: Record<Pack, PackRender> = {
 const packDensity: Record<Pack, NonNullable<StudioConfig["shotDensity"]>> = { comic: "精简", warm: "标准" };
 
 export function packOf(style: unknown): Pack | undefined {
+  // Missing styles in legacy render props must not gain packaging when the new-project default changes.
+  if (typeof style !== "string" || !style.trim()) return undefined;
   const name = normalizeVisualStyle(style);
   return allVisualStyles.find(s => s.name === name)?.pack;
 }

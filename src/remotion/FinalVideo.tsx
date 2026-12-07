@@ -7,7 +7,7 @@ import { Emphasis } from "./parts/Emphasis";
 import { Intro, Watermark } from "./parts/Intro";
 import { resolveSrc, FONT, stroke } from "./parts/shared";
 import { ShotLayer } from "./parts/ShotLayer";
-import { balance, EndCard, HookAndTitle } from "./parts/Titles";
+import { balance, EndCard, OpeningHook } from "./parts/Titles";
 import { normalizeNarrationVolume } from "../lib/audio-volume";
 
 /** BGM gain: full between lines, ducked under speech, with short ramps so it breathes rather than pumps. */
@@ -34,7 +34,7 @@ export function FinalVideo(props: FinalVideoProps) {
     {(!pack || props.showProgress) && <Finish progressUntil={speechEnd} showProgress={props.showProgress} texture={!pack} />}
     {pack
       ? props.intro !== false && <Intro src={props.shots[0]?.src ?? ""} hook={props.hook} look={pack === "warm" ? "white" : "red"} seconds={props.hookSeconds ?? 2} />
-      : <HookAndTitle hook={props.hook} title={props.title} endAt={speechEnd} />}
+      : <OpeningHook hook={props.hook} />}
     {pack && props.emphases?.length ? <Emphasis cues={props.emphases} /> : null}
     <Sequence from={0} durationInFrames={Math.max(1, speechEnd)} layout="none">
       <Captions captions={props.captions} style={props.captionStyle} size={props.captionSize} position={props.captionPosition} animated={!pack} font={props.captionFont} />

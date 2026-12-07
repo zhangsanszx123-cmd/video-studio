@@ -51,9 +51,10 @@ test("normalizeConfig fills and clamps speech speed", () => {
   assert.equal(normalizeProject({ config: { speechSpeed: 9 } } as unknown as Project).config.speechSpeed, 1.5);
 });
 
-test("new projects default to landscape, 复古美漫 and 1.3x speech; legacy values are kept", () => {
+test("new projects default to landscape, 扁平美漫解说 and 1.3x speech; legacy values are kept", () => {
   assert.equal(defaultConfig.ratio, "16:9");
-  assert.equal(defaultConfig.style, "复古美漫");
+  assert.equal(defaultConfig.style, "扁平美漫解说");
+  assert.equal(normalizeConfig({ style: "复古美漫" }).style, "复古美漫");
   assert.equal(defaultConfig.speechSpeed, 1.3);
   assert.equal(normalizeConfig(defaultConfig).speechSpeed, 1.3);
   assert.equal(normalizeConfig({ ratio: "9:16", style: "写实电影" }).speechSpeed, 1, "projects saved before speed existed stay at 1.0x");
