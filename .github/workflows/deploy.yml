@@ -25,7 +25,7 @@ jobs:
           node-version: '24'
       - name: Validate deployment scripts
         run: |
-          for script in deploy/deploy.sh deploy/receive-release.sh; do bash -n "$script"; done
+          for script in deploy/deploy.sh deploy/receive-release.sh deploy/pull-image.sh; do bash -n "$script"; done
           python3 -m py_compile deploy/image-config-id.py
           node --check deploy/send-image.mjs
       - name: Project tests
@@ -70,7 +70,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - name: Validate deployment secrets
         env:
@@ -112,13 +112,13 @@ jobs:
           scp -P "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
             docker-compose.yml "$SSH_USER@$SSH_HOST:/opt/projects/video-studio/docker-compose.yml"
           scp -P "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            deploy/deploy.sh "$SSH_USER@$SSH_HOST:/opt/projects/video-studio/deploy/deploy.sh"
+            deploy/deploy.sh deploy/pull-image.sh "$SSH_USER@$SSH_HOST:/opt/projects/video-studio/deploy/"
           REMOTE_SCRIPT=$(base64 -w0 <<'REMOTE'
           set -Eeuo pipefail
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           docker login ghcr.io -u "$GHCR_USER" --password-stdin
           echo "Pulling layered image: $IMAGE_REF"
-          docker pull "$IMAGE_REF"
+          timeout --foreground --kill-after=30s 4200s bash /opt/projects/video-studio/deploy/pull-image.sh "$IMAGE_REF"
           ACTUAL_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
           [[ "$ACTUAL_ID" =~ ^sha256:([a-f0-9]{64})$ ]]
           HEX="${BASH_REMATCH[1]}"
