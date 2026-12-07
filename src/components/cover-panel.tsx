@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useProject } from "./project-provider";
 import { api, imageDone, jobActive, message, type ImageState, type Job } from "@/lib/client";
 import { Cover, coverSizes, type CoverRatio } from "@/remotion/FinalVideo";
+import { withImageVariant } from "@/lib/image-variant";
 
 const ratios: { ratio: CoverRatio; key: string; label: string }[] = [
   { ratio: "3:4", key: "cover-3x4", label: "竖版 3:4" },
@@ -17,7 +18,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
   const [queryError, setQueryError] = useState("");
   const withImage = project.shots.filter(s => imageDone(states[project.tasks[s.id]]));
   const shot = withImage.find(s => s.id === project.covers?.shotId) ?? withImage[0];
-  const src = shot ? states[project.tasks[shot.id]]?.url || "" : "";
+  const src = shot && states[project.tasks[shot.id]]?.url ? withImageVariant(states[project.tasks[shot.id]]!.url!, "preview") : "";
   const meta = project.meta;
   const coverText = (meta.coverText || meta.hook || meta.title).trim();
   const jobId = project.covers?.jobId;
@@ -72,7 +73,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
     })}</div>
     {withImage.length > 0 ? <div className="cover-source-row"><span>封面画面</span><div className="cover-shots" role="group" aria-label="选择封面画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || rendering || readOnly} onClick={() => update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
       {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
-      <img src={states[project.tasks[s.id]]?.url} alt="" /><span>{project.shots.indexOf(s) + 1}</span>
+      <img src={withImageVariant(states[project.tasks[s.id]]?.url || "", "thumb")} alt="" loading="lazy" decoding="async" /><span>{project.shots.indexOf(s) + 1}</span>
     </button>)}</div></div> : <p className="field-note">还没有完成的分镜画面，请回到分镜页生成。</p>}
     {rendering && <div className="runner-progress" role="status"><p>{job?.stage || "正在提交封面渲染"}</p><progress max={100} value={job?.progress} aria-label="封面进度" /></div>}
     {job?.status === "failed" && !rendering && <p className="field-error" role="alert">{job.stage}</p>}
