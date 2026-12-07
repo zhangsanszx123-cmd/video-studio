@@ -26,6 +26,16 @@ export async function getPublicWorkbench(id: string): Promise<PublicWorkbench> {
       const file = await findImageAsset(source.tasks[shot.id]).catch(() => undefined);
       states[alias] = file ? { status: "completed", progress: 100, url: `${mediaUrl(id, "image")}?shot=${shot.id}` } : { status: "pending", progress: 0 };
     }
+    const coverTasks: { "3:4"?: string; "4:3"?: string } = {};
+    for (const [ratio, kind] of [["3:4", "cover-3x4"], ["4:3", "cover-4x3"]] as const) {
+      const sourceTask = source.covers?.tasks?.[ratio];
+      if (sourceTask) {
+        const alias = `public-${kind}`;
+        coverTasks[ratio] = alias;
+        const file = await findImageAsset(sourceTask).catch(() => undefined);
+        states[alias] = file ? { status: "completed", progress: 100, url: mediaUrl(id, kind) } : { status: "pending", progress: 0 };
+      }
+    }
     const custom = Object.fromEntries(sfxSlots.filter(slot => source.render.sfxCustom?.[slot]).map(slot => [slot, id]));
     const render = normalizeRender(Object.fromEntries([...Object.keys(defaultRender), "sfxEnabled"].map(key => [key, (source.render as unknown as Record<string, unknown>)[key]])));
     const { ratio, pace, style, shotDensity, imageResolution, platform, genre, speechSpeed, storyboardModel } = source.config;
@@ -34,7 +44,7 @@ export async function getPublicWorkbench(id: string): Promise<PublicWorkbench> {
       render: { ...render, bgmId: source.render.bgmId ? id : undefined, sfxCustom: Object.keys(custom).length ? custom : undefined },
       createdAt: source.createdAt, updatedAt: source.updatedAt, step: source.step, isPublic: true,
       speechId: source.speechId ? id : undefined, finalVideoId: source.finalVideoId ? id : undefined,
-      covers: source.covers ? { shotId: source.covers.shotId, jobId: source.covers.jobId ? id : undefined } : undefined,
+      covers: source.covers ? { shotId: source.covers.shotId, jobId: source.covers.jobId ? id : undefined, ...(source.covers.prompt ? { prompt: source.covers.prompt } : {}), ...(Object.keys(coverTasks).length ? { tasks: coverTasks } : {}) } : undefined,
       staleImages: source.staleImages, speechStale: source.speechStale, publish: source.publish, revision: 0,
     };
     project.coverUrl = Object.values(states).find(s => s.url)?.url;

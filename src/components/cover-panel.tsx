@@ -1,89 +1,136 @@
 "use client";
-import { Thumbnail } from "@remotion/player";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useProject } from "./project-provider";
-import { api, imageDone, jobActive, message, type ImageState, type Job } from "@/lib/client";
-import { Cover, coverSizes, type CoverRatio } from "@/remotion/FinalVideo";
+import { api, imageDone, imageFailed, message, type ImageState } from "@/lib/client";
+import { buildCoverPrompt, type CoverAspect } from "@/lib/cover-prompt";
 import { withImageVariant } from "@/lib/image-variant";
+import { coverSizes } from "@/remotion/FinalVideo";
 
-const ratios: { ratio: CoverRatio; key: string; label: string }[] = [
+const ratios: { ratio: CoverAspect; key: "cover-3x4" | "cover-4x3"; label: string }[] = [
   { ratio: "3:4", key: "cover-3x4", label: "竖版 3:4" },
   { ratio: "4:3", key: "cover-4x3", label: "横版 4:3" },
 ];
 
-/** Douyin publish covers: live preview of both crops, then a local render to downloadable PNGs. */
+/** Douyin publish covers: AI-generated 3:4 & 4:3 covers with unified headline typography baked into the prompt. */
 export default function CoverPanel({ states }: { states: Record<string, ImageState> }) {
-  const { project, update, save, locked, readOnly, publicSnapshot } = useProject();
-  const [jobSnapshot, setJob] = useState<Job | null>(publicSnapshot?.coversJob ?? null), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const [queryError, setQueryError] = useState("");
+  const { project, update, save, locked, readOnly } = useProject();
+  const [submitting, setSubmitting] = useState<CoverAspect[]>([]);
+  const [error, setError] = useState("");
   const [previewShotId, setPreviewShotId] = useState<number | null>(null);
+
   const withImage = project.shots.filter(s => imageDone(states[project.tasks[s.id]]));
   const activeShotId = readOnly ? (previewShotId ?? project.covers?.shotId) : project.covers?.shotId;
-  const shot = withImage.find(s => s.id === activeShotId) ?? withImage[0];
-  const src = shot && states[project.tasks[shot.id]]?.url ? withImageVariant(states[project.tasks[shot.id]]!.url!, "preview") : "";
+  const shot = withImage.find(s => s.id === activeShotId) ?? withImage[0] ?? project.shots[0];
+  const baseSrc = shot && states[project.tasks[shot.id]]?.url ? withImageVariant(states[project.tasks[shot.id]]!.url!, "preview") : "";
   const meta = project.meta;
   const coverText = (meta.coverText || meta.hook || meta.title).trim();
-  const jobId = project.covers?.jobId;
-  const job = jobSnapshot?.id === jobId ? jobSnapshot : null;
+  const subtitle = meta.title.trim();
+  const autoPrompt = shot ? buildCoverPrompt({
+    coverText: coverText || subtitle,
+    subtitle: coverText ? subtitle : "",
+    ratio: "3:4",
+  }) : "";
+  const customPrompt = project.covers?.prompt ?? "";
 
-  useEffect(() => {
-    if (!jobId) return;
-    let cancelled = false, timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const data = await api<Job>(readOnly ? `/api/public/projects/${project.id}/data/covers` : `/api/videos/${jobId}`, { timeout: 30_000 });
-        if (cancelled) return;
-        setJob(data); setQueryError("");
-        if (jobActive(data)) timer = setTimeout(poll, 1500);
-      } catch { if (!cancelled) { setQueryError("暂时无法查询封面，正在重查原任务。"); timer = setTimeout(poll, 5000); } }
-    }
-    poll();
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [jobId, readOnly, project.id]);
+  const coverStateOf = (ratio: CoverAspect) => {
+    const id = project.covers?.tasks?.[ratio];
+    return id ? states[id] : undefined;
+  };
+  const isPending = (ratio: CoverAspect) => {
+    if (submitting.includes(ratio)) return true;
+    const id = project.covers?.tasks?.[ratio];
+    const state = id ? states[id] : undefined;
+    return !!id && !imageDone(state) && !imageFailed(state);
+  };
 
-  async function render() {
-    if (readOnly || busy || locked || !shot) return;
-    setBusy(true); setError("");
+  async function generate(targets: CoverAspect[]) {
+    if (readOnly || locked || !shot || !targets.length) return;
+    if (!coverText && !subtitle) { setError("请先填写封面大字或标题条。"); return; }
+    const hasExisting = targets.some(r => !!project.covers?.tasks?.[r]);
+    const label = targets.length === 2 ? "3:4 和 4:3 两张封面图" : `${targets[0]} 封面图`;
+    if (!window.confirm(`将调用 AI 生图生成 ${label}，服务商会计费。${hasExisting ? "重新生成会再次计费，请先确认原任务状态。" : ""}确认继续？`)) return;
+    setSubmitting(prev => [...new Set([...prev, ...targets])]);
+    setError("");
     try {
-      // Persist the displayed source, including the fallback to the first completed image.
       update(p => ({ covers: { ...p.covers, shotId: shot.id } }));
       await save();
-      const created = await api<Job>("/api/covers", { json: { projectId: project.id }, timeout: 120_000 });
-      setJob(created);
-      update(p => ({ covers: { ...p.covers, jobId: created.id } }));
-      await save();
-    } catch (e) { setError(message(e, "生成封面失败。")); }
-    finally { setBusy(false); }
+      for (const ratio of targets) {
+        const res = await api<{ id: string; ratio: CoverAspect }>("/api/covers", {
+          json: {
+            projectId: project.id,
+            ratio,
+            shotId: shot.id,
+            coverText,
+            title: subtitle,
+            customPrompt: customPrompt.trim() || undefined,
+            previousTaskId: project.covers?.tasks?.[ratio] || "",
+          },
+          timeout: 180_000,
+        });
+        update(p => ({ covers: { ...p.covers, shotId: shot.id, tasks: { ...p.covers?.tasks, [ratio]: res.id } } }));
+        await save();
+      }
+    } catch (e) {
+      setError(message(e, "提交封面生成失败。"));
+    } finally {
+      setSubmitting(prev => prev.filter(r => !targets.includes(r)));
+    }
   }
+
   const setMeta = (patch: Partial<typeof meta>) => update(p => ({ meta: { ...p.meta, ...patch } }));
-  const rendering = busy || jobActive(job);
-  const done = job?.status === "completed" && job.id === jobId;
-  const current = done && job.signature === JSON.stringify({ task: shot ? project.tasks[shot.id] : undefined, coverText, title: meta.title.trim() });
+  const anyPending = ratios.some(r => isPending(r.ratio));
+  const anyReady = ratios.some(r => imageDone(coverStateOf(r.ratio)));
 
   return <section className="surface settings-stack cover-panel" aria-label="抖音封面">
-    <header className="publish-section-head"><h2>封面预览</h2><span className="muted">3:4 / 4:3 · 本地生成</span></header>
+    <header className="publish-section-head"><h2>AI 封面生成</h2><span className="muted">3:4 / 4:3 · 手写标题风格</span></header>
     <div className="field-grid">
       <label className="field"><span>封面大字</span><input className="input" maxLength={12} value={meta.coverText} placeholder={meta.hook || "不填则用开头钩子"} disabled={locked || readOnly} onChange={e => setMeta({ coverText: e.target.value })} /></label>
-      <label className="field"><span>标题条（可不填）</span><input className="input" maxLength={30} value={meta.title} disabled={locked || readOnly} onChange={e => setMeta({ title: e.target.value })} /></label>
+      <label className="field"><span>副标题（可不填）</span><input className="input" maxLength={30} value={meta.title} disabled={locked || readOnly} onChange={e => setMeta({ title: e.target.value })} /></label>
     </div>
+    <details>
+      <summary>封面生图提示词（奶白与浅黄手写大字，按标题长度自动排版，可微调）</summary>
+      <label className="field" style={{ marginTop: 10 }}>
+        <textarea className="input" rows={7} maxLength={4000} disabled={locked || readOnly} value={customPrompt || autoPrompt} onChange={e => update(p => ({ covers: { ...p.covers, prompt: e.target.value } }))} />
+      </label>
+      {customPrompt && !readOnly && <button type="button" className="link-button" onClick={() => update(p => ({ covers: { ...p.covers, prompt: "" } }))}>恢复自动生成的统一风格提示词</button>}
+    </details>
     <div className="cover-previews">{ratios.map(({ ratio, key, label }) => {
       const size = coverSizes[ratio];
+      const state = coverStateOf(ratio);
+      const pending = isPending(ratio);
+      const ready = imageDone(state) && !!state?.url;
+      const failed = imageFailed(state);
+      const displaySrc = ready ? withImageVariant(state!.url!, "preview") : baseSrc;
+      const downloadUrl = ready ? (readOnly ? `/api/public/projects/${project.id}/media/${key}` : state!.url!) : undefined;
       return <figure key={ratio} className={`cover-preview is-${key}`}>
-        <div className="cover-ratio-canvas"><Thumbnail component={Cover} inputProps={{ src, coverText, title: meta.title.trim(), ratio }} compositionWidth={size.width} compositionHeight={size.height} durationInFrames={1} fps={30} frameToDisplay={0} style={{ width: "var(--cover-preview-width, 100%)", aspectRatio: `${size.width} / ${size.height}` }} /></div>
-        <figcaption><strong>{label}</strong><span>{size.width}×{size.height}</span></figcaption>
+        <div className="cover-ratio-canvas">
+          <div style={{ position: "relative", width: "var(--cover-preview-width, 100%)", aspectRatio: `${size.width} / ${size.height}`, overflow: "hidden", borderRadius: 6, background: "#07070b" }}>
+            {displaySrc
+              // eslint-disable-next-line @next/next/no-img-element -- local asset route with variant support
+              ? <img src={displaySrc} alt={`${label} 封面`} decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", opacity: pending ? 0.45 : 1 }} />
+              : <div className="thumb-empty" style={{ height: "100%" }}><span>请先选择参考分镜</span></div>}
+            {pending && <div className="thumb-empty" role="status" style={{ position: "absolute", inset: 0, background: "rgba(13,14,19,.6)" }}><span className="spinner" aria-hidden /><span>{submitting.includes(ratio) ? "提交中…" : `正在生成 ${state?.progress || 0}%`}</span></div>}
+            {!ready && !pending && <span className="chip on-media" style={{ left: 8, top: 8, right: "auto" }}>{failed ? "生成失败" : "参考底图"}</span>}
+            {ready && <span className="chip on-media status-ok" style={{ left: 8, top: 8, right: "auto" }}>AI 封面</span>}
+          </div>
+        </div>
+        <figcaption>
+          <strong>{label}</strong>
+          <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>
+            {!readOnly && <button type="button" className="link-button" disabled={locked || pending || !shot || !(coverText || subtitle)} onClick={() => generate([ratio])}>{pending ? "生成中…" : ready ? "重生成" : `生成 ${ratio}`}</button>}
+            {downloadUrl && <a className="link-button" href={downloadUrl} download={`${key}.png`}>下载</a>}
+            <span>{size.width}×{size.height}</span>
+          </span>
+        </figcaption>
       </figure>;
     })}</div>
-    {withImage.length > 0 ? <div className="cover-source-row"><span>封面画面</span><div className="cover-shots" role="group" aria-label="选择封面画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || rendering} onClick={() => readOnly ? setPreviewShotId(s.id) : update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
+    {withImage.length > 0 ? <div className="cover-source-row"><span>参考底图</span><div className="cover-shots" role="group" aria-label="选择参考分镜画面">{withImage.map(s => <button key={s.id} type="button" aria-label={`选用分镜 ${project.shots.indexOf(s) + 1}`} aria-pressed={shot?.id === s.id} disabled={locked || anyPending} onClick={() => readOnly ? setPreviewShotId(s.id) : update(p => ({ covers: { ...p.covers, shotId: s.id } }))} title={s.narration}>
       {/* eslint-disable-next-line @next/next/no-img-element -- local asset route */}
       <img src={withImageVariant(states[project.tasks[s.id]]?.url || "", "thumb")} alt="" loading="lazy" decoding="async" /><span>{project.shots.indexOf(s) + 1}</span>
     </button>)}</div></div> : <p className="field-note">还没有完成的分镜画面，请回到分镜页生成。</p>}
-    {rendering && <div className="runner-progress" role="status"><p>{job?.stage || "正在提交封面渲染"}</p><progress max={100} value={job?.progress} aria-label="封面进度" /></div>}
-    {job?.status === "failed" && !rendering && <p className="field-error" role="alert">{job.stage}</p>}
     {error && <p className="field-error" role="alert">{error}</p>}
-    {queryError && <p className="field-note" role="status">{queryError}</p>}
-    <div className="cover-export-row"><span className="muted">{done ? current ? "双比例封面已就绪" : "设置已修改，可重新生成封面" : "双比例 PNG · 免费渲染"}</span>
-      <button type="button" className={`button ${done ? "ghost" : "primary"}`} disabled={locked || readOnly || rendering || !src || !(coverText || meta.title.trim())} onClick={render}>{rendering ? "正在生成封面…" : done ? "重新生成封面" : "生成封面"}</button>
-      {done && <details className="export-more"><summary>下载封面</summary><div>{ratios.map(({key,label}) => <a key={key} href={readOnly ? `/api/public/projects/${project.id}/media/${key}` : `/api/videos/${job!.id}/file?type=${key}`} download>{label} PNG{current ? "" : "（上次）"}</a>)}</div></details>}
+    <div className="cover-export-row"><span className="muted">{anyPending ? "正在调用 AI 生成封面…" : anyReady ? "AI 封面已就绪，可单独重生成或下载原图" : "调用 AI 生图将统一标题风格直接画入封面（按张计费）"}</span>
+      <button type="button" className={`button ${anyReady ? "ghost" : "primary"}`} disabled={locked || readOnly || anyPending || !shot || !(coverText || subtitle)} onClick={() => generate(["3:4", "4:3"])}>{anyPending ? "正在生成封面…" : anyReady ? "重新生成双比例封面" : "一键生成双比例封面"}</button>
     </div>
   </section>;
 }

@@ -25,7 +25,16 @@
 - 顶部导航 `src/components/site-header.tsx`：「我的项目」指向 `/projects`，「抖音热榜」移至导航末尾。
 - `/downloads` 下载按钮指向百度网盘（含提取码 `2qku`）；`/help` 与 `/local/settings` 补充 ToAPIs（`https://toapis.com/`）和火山引擎语音技术控制台（`https://console.volcengine.com/speech/app`）直达链接，并移除 TikHub 密钥配置项与说明。
 
-### 3. Windows 本地安装包（上阶段实现，本次修复并重打）
+### 3. 封面升级为 AI 统一标题风格生图 & 扁平美漫开场字号放大（本次完成，待提交/部署）
+- `src/remotion/parts/Intro.tsx` 与 `src/lib/render-signature.ts`：扁平美漫开场大字字号上限从 `100` 增至 `124`（`comicHookVersion=4`）。
+- `src/remotion/FinalVideo.tsx`：`Cover` 组件移除原有 CSS 黄字/粉紫胶囊叠字，只保留干净底图。
+- `src/lib/cover-prompt.ts`（及 `src/lib/cover-prompt.test.ts`）：默认标题改为粗笔手写海报字、少量飞白，奶白色叙述 + 浅黄色重点短语，末行可略向右错落；按动态标题长度与比例调整字号、语义换行（一至三行），不写死文案或分行；副标题仍为小号白色黑体。保留原图、不遮挡面部和关键道具、留足安全边距。
+- `POST /api/covers`（`src/app/api/covers/route.ts`）改为通过 `submitImageOnce` + `rememberImageTask` 调用 ToAPIs（`gpt-image-2`）按 `3:4` 或 `4:3` 生成 AI 封面图；`Project.covers` 新增 `prompt` 与 `tasks["3:4"|"4:3"]`，`project-media.ts` 同步清理独占 AI 封面，`public-projects.ts` / `public-workbench.ts` 同步支持公开只读展示与 `?variant=preview`。
+- `src/components/cover-panel.tsx`：支持查看/微调自动生成的统一风格提示词、单独或双比例一键生成 AI 封面（带明确计费确认）、下载原图 PNG，并兼容游客只读切换参考底图。
+- 本次手写提示词验证：提示词测试 **2/2**、`npx tsc --noEmit`、修改文件 ESLint 通过；当前示例项目无自定义提示词覆盖。未发起收费生图，实际 AI 排版效果待用户点击生成验收，未重新执行全量测试与构建。
+- 上阶段记录：`npx tsc --noEmit`、`npm test`（**102/102**）、`npx eslint`、`npm run build`、`git diff --check` 全量通过（本次未复跑该全量验证）。
+
+### 4. Windows 本地安装包（上阶段实现，本次修复并重打）
 - 完整实现见 `docs/windows-local-package.md`：`packaging/windows/`、`scripts/package-windows.mjs`、`/help`、`/downloads`、`/local/settings`、`/api/downloads/windows`、`/api/local/{bootstrap,settings,control}`。
 - 已生成最新安装包 `.local/releases/Yingke-Setup-0.1.0-win-x64.exe`（615,459,520 字节，SHA-256 `e42c5c0379294d18c52c87dcd934ffd7816fa3e12cd5438620a324729010722d`）及 `.local/releases/windows.json`（均被 Git 忽略），已包含 `packaging/windows/start.mjs` 浏览器拉起修复（改用 `rundll32.exe url.dll,FileProtocolHandler`）、`scripts/package-windows.mjs` 本地 Node LICENSE 优先复用以及全部低带宽性能优化。
 

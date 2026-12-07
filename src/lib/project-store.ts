@@ -59,7 +59,7 @@ function apply(project:Project,value:unknown):Project {
   }
   if(input.meta)next.meta=normalizeMeta(input.meta);
   if(input.render)next.render=normalizeRender(input.render);
-  if(input.covers===null)delete next.covers;else if(input.covers&&typeof input.covers==="object"){const c=input.covers as Record<string,unknown>;next.covers={...(Number.isInteger(c.shotId)?{shotId:c.shotId as number}:{}),...(typeof c.jobId==="string"&&isProjectId(c.jobId)?{jobId:c.jobId}:{})};}
+  if(input.covers===null)delete next.covers;else if(input.covers&&typeof input.covers==="object"){const c=input.covers as Record<string,unknown>;const rawTasks=c.tasks&&typeof c.tasks==="object"?c.tasks as Record<string,unknown>:undefined;const validTask=(v:unknown):v is string=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,200}$/.test(v);const tasks=rawTasks?{...(validTask(rawTasks["3:4"])?{"3:4":rawTasks["3:4"]}:{}),...(validTask(rawTasks["4:3"])?{"4:3":rawTasks["4:3"]}:{})}:undefined;next.covers={...(Number.isInteger(c.shotId)?{shotId:c.shotId as number}:{}),...(typeof c.jobId==="string"&&isProjectId(c.jobId)?{jobId:c.jobId}:{}),...(typeof c.prompt==="string"&&c.prompt.trim()?{prompt:c.prompt.slice(0,4000)}:{}),...(tasks&&Object.keys(tasks).length?{tasks}:{})};}
   if(input.publish===null)delete next.publish;else if(input.publish&&typeof input.publish==="object")next.publish=normalizePublishCopy(input.publish);
   if(Array.isArray(input.staleImages))next.staleImages=input.staleImages.filter(n=>Number.isInteger(n)).slice(0,40);
   if(typeof input.speechStale==="boolean")next.speechStale=input.speechStale;

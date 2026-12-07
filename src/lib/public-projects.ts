@@ -59,11 +59,19 @@ export async function publicProjectMedia(id: string, kind: string, shotId?: numb
       const file = speechPath(project.speechId, "mp3");
       if (await exists(file)) return { file, type: "audio/mpeg" };
     }
-    if ((kind === "cover-3x4" || kind === "cover-4x3") && project.covers?.jobId) {
-      const job = readJob(project.covers.jobId);
-      if (job.id === project.covers.jobId && job.projectId === project.id && job.kind === "covers" && job.status === "completed") {
-        const file = jobPath(job.id, `${kind}.png`);
-        if (await exists(file)) return { file, type: "image/png" };
+    if (kind === "cover-3x4" || kind === "cover-4x3") {
+      const ratio = kind === "cover-3x4" ? "3:4" : "4:3";
+      const coverTask = project.covers?.tasks?.[ratio];
+      if (coverTask) {
+        const file = await findImageAsset(coverTask);
+        if (file) return resolveImageVariant(coverTask, file, variant);
+      }
+      if (project.covers?.jobId) {
+        const job = readJob(project.covers.jobId);
+        if (job.id === project.covers.jobId && job.projectId === project.id && job.kind === "covers" && job.status === "completed") {
+          const file = jobPath(job.id, `${kind}.png`);
+          if (await exists(file)) return { file, type: "image/png" };
+        }
       }
     }
     if (kind === "bgm" && project.render.bgmId) { const media = await findBgm(project.render.bgmId); return { file: media.file, type: media.type }; }

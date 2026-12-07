@@ -13,7 +13,8 @@ export default function Publish() {
     try { await save(); router.push(readOnly && path === "/" ? "/public/projects" : path); }
     catch { setNotice("保存失败，请重试。"); }
   }
-  const { states } = useImageTasks(Object.values(project.tasks), readOnly ? project.id : undefined, publicSnapshot?.states);
+  const taskIds = [...Object.values(project.tasks), ...Object.values(project.covers?.tasks ?? {}).filter((id): id is string => !!id)];
+  const { states } = useImageTasks(taskIds, readOnly ? project.id : undefined, publicSnapshot?.states);
   if (!project.shots.length) return <div className="page"><div className="empty-state"><h2>还没有分镜</h2><p>先拆分分镜并生成画面，再来做封面和发布文案。</p><button className="button primary" onClick={() => router.push(`/projects/${project.id}/storyboard`)}>去做分镜</button></div></div>;
   return <div className="page publish-workbench">
     <div className="page-head setup-heading"><span className="setup-step-mark" aria-hidden="true">04</span><h1>封面<span className="setup-title-join">与</span><span className="setup-title-accent">发布</span></h1><p>准备好封面和文案，让故事被看见。</p></div>

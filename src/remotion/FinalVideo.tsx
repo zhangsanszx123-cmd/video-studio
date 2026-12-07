@@ -1,13 +1,13 @@
 import { Audio } from "@remotion/media";
-import { AbsoluteFill, Img, interpolate, Sequence, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, Sequence, useVideoConfig } from "remotion";
 import { TRANSITION_FRAMES, type FinalVideoProps } from "../lib/final-props";
 import { Captions } from "./parts/Captions";
 import { CutAccents, Finish } from "./parts/Overlay";
 import { Emphasis } from "./parts/Emphasis";
 import { Intro, Watermark } from "./parts/Intro";
-import { resolveSrc, FONT, stroke } from "./parts/shared";
+import { resolveSrc } from "./parts/shared";
 import { ShotLayer } from "./parts/ShotLayer";
-import { balance, EndCard, OpeningHook } from "./parts/Titles";
+import { EndCard, OpeningHook } from "./parts/Titles";
 import { normalizeNarrationVolume } from "../lib/audio-volume";
 
 /** BGM gain: full between lines, ducked under speech, with short ramps so it breathes rather than pumps. */
@@ -50,17 +50,8 @@ export function FinalVideo(props: FinalVideoProps) {
 export type CoverRatio = "9:16" | "16:9" | "3:4" | "4:3";
 export const coverSizes: Record<CoverRatio, { width: number; height: number }> = { "9:16": { width: 1080, height: 1920 }, "16:9": { width: 1920, height: 1080 }, "3:4": { width: 1080, height: 1440 }, "4:3": { width: 1440, height: 1080 } };
 export type CoverProps = { src: string; coverText: string; title: string; ratio: CoverRatio };
-export function Cover({ src, coverText, title }: CoverProps) {
-  const { width, height } = useVideoConfig();
-  const vertical = height > width;
-  // Same size as before for 9:16/16:9; height-based for landscape so 4:3 covers keep a bold headline.
-  const size = vertical ? 150 * width / 1080 : 120 * height / 1080;
+export function Cover({ src }: CoverProps) {
   return <AbsoluteFill style={{ backgroundColor: "#07070b" }}>
-    {src && <Img src={resolveSrc(src)} style={{ width: "100%", height: "100%", objectFit: "cover", filter: "contrast(1.1) saturate(1.2)" }} />}
-    <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,.05) 30%, rgba(0,0,0,.78) 100%)" }} />
-    <div style={{ position: "absolute", left: "6%", right: "6%", bottom: vertical ? "16%" : "14%", textAlign: vertical ? "center" : "left" }}>
-      {balance(coverText || title, vertical ? 6 : 10).map((line, i) => <div key={i} style={{ fontFamily: FONT, fontWeight: 900, fontSize: size, lineHeight: 1.15, color: i === 0 ? "#FFE14D" : "#fff", ...stroke(size * .12, "#111"), textShadow: `0 ${size * .07}px 0 #FF3D6E`, transform: `rotate(${interpolate(i, [0, 1], [-2, 1])}deg)` }}>{line}</div>)}
-      {title && title !== coverText && <div style={{ marginTop: size * .3, fontFamily: FONT, fontWeight: 700, fontSize: size * .32, color: "#fff", display: "inline-block", padding: `${size * .08}px ${size * .24}px`, borderRadius: 999, background: "linear-gradient(90deg,rgba(255,61,110,.92),rgba(140,82,255,.92))" }}>{title}</div>}
-    </div>
+    {src && <Img src={resolveSrc(src)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
   </AbsoluteFill>;
 }

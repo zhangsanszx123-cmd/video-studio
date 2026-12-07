@@ -20,7 +20,7 @@ function Hook({ text, look, size, slide, blur }: { text: string; look: keyof typ
   const lines = splitTitle(text, comic ? 14 : 8);
   const fontFamily = comic ? ensureCaptionFont("sans") : TITLE_FONT;
   if (comic) return <AbsoluteFill style={{ transform: `translateX(${slide}px)`, filter: blur ? `blur(${blur.toFixed(1)}px)` : undefined }}>
-    <div style={{ position: "absolute", left: "7%", right: "7%", top: "38%", transform: "translateY(-50%)", textAlign: "center", fontFamily, fontWeight: 700, fontSynthesis: "none", fontSize: size, lineHeight: 1.2, color: "#FFFDF5", ...stroke(size * .035, "#191B20"), textShadow: `0 ${size * .035}px ${size * .08}px rgba(0,0,0,.45)` }}>{lines.map((line, i) => <div key={i} style={{ whiteSpace: "nowrap" }}>{line}</div>)}</div>
+    <div style={{ position: "absolute", left: "5%", right: "5%", top: "38%", transform: "translateY(-50%)", textAlign: "center", fontFamily, fontWeight: 700, fontSynthesis: "none", fontSize: size, lineHeight: 1.2, color: "#FFFDF5", ...stroke(size * .035, "#191B20"), textShadow: `0 ${size * .035}px ${size * .08}px rgba(0,0,0,.45)` }}>{lines.map((line, i) => <div key={i} style={{ whiteSpace: "nowrap" }}>{line}</div>)}</div>
   </AbsoluteFill>;
   return <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", transform: `translateX(${slide}px)`, filter: blur ? `blur(${blur.toFixed(1)}px)` : undefined }}>
     <div style={{ textAlign: "center" }}>
@@ -45,7 +45,7 @@ export function Intro({ src, hook, look, seconds }: { src: string; hook: string;
   const image = (style: CSSProperties) => src ? <Img src={resolveSrc(src)} style={{ width: "100%", height: "100%", objectFit: "cover", ...style }} /> : <AbsoluteFill style={{ background: "#1b1b22", ...style }} />;
   const lines = splitTitle(hook, look === "red" ? 14 : 8), longest = Math.max(1, ...lines.map(l => Array.from(l).length));
   const size = look === "red"
-    ? Math.min(100 * Math.min(width, height) / 1080, width * .82 / longest)
+    ? Math.min(124 * Math.min(width, height) / 1080, width * .86 / longest)
     : Math.min(150 * Math.min(width, height) / 1080, width * .84 / longest);
   const hookOpacity = interpolate(frame, [hookEnd - 6, hookEnd + 4], [1, 0], clamp);
   return <AbsoluteFill style={{ pointerEvents: "none" }}>

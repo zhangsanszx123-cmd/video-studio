@@ -22,8 +22,8 @@ export type Project = {
   /** Incremented on every save; clients send it back so concurrent saves can be detected. */
   revision?:number;
   publish?:PublishCopy;
-  /** Publish-page cover choices: which shot image to use and the last cover render job. */
-  covers?:{shotId?:number;jobId?:string};
+  /** Publish-page cover choices: selected shot, optional custom prompt, AI cover image tasks, and legacy render job. */
+  covers?:{shotId?:number;jobId?:string;prompt?:string;tasks?:{"3:4"?:string;"4:3"?:string}};
 };
 /** A project the user opened but never worked on: default name, no script, no shots, no media. */
 export function isEmptyProject(p:Pick<Project,"name"|"text"|"shots"|"speechId"|"finalVideoId">){

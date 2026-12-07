@@ -17,6 +17,7 @@ function merge(target: References, source: References) { for (const kind of kind
 function collect(value: Partial<Project> & { speech?: string; task?: string }): References {
   const refs = empty();
   for (const id of Object.values(value.tasks ?? {})) add(refs, "assets", id);
+  for (const id of Object.values(value.covers?.tasks ?? {})) add(refs, "assets", id);
   add(refs, "assets", value.task);
   add(refs, "speech", value.speechId ?? value.speech);
   add(refs, "bgm", value.render?.bgmId);
