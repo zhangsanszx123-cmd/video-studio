@@ -1,5 +1,6 @@
 import "./hide-child-windows.mjs";
 import { bundle } from "@remotion/bundler";
+import { renderChromiumOptions, renderPort } from "../src/lib/render-network";
 import { ensureBrowser, openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import path from "node:path";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,12 +17,13 @@ try {
   update(40, "正在准备渲染浏览器");
   const installed = await ensureBrowser({ logLevel: "error", chromeMode: "headless-shell" });
   if (!("path" in installed)) throw new Error("没有可用的渲染浏览器。");
-  browser = await openBrowser("chrome", { browserExecutable: installed.path, chromeMode: "headless-shell", chromiumOptions: { headless: true, gl: "swangle" }, logLevel: "error" });
+  browser = await openBrowser("chrome", { browserExecutable: installed.path, chromeMode: "headless-shell", chromiumOptions: renderChromiumOptions, logLevel: "error" });
+  const port = await renderPort();
   const entries = Object.entries(covers);
   for (const [i, [name, inputProps]] of entries.entries()) {
     update(50 + Math.round(i / entries.length * 45), "正在生成封面");
-    const composition = await selectComposition({ serveUrl, id: "Cover", inputProps, puppeteerInstance: browser });
-    await renderStill({ composition, serveUrl, inputProps, output: jobPath(job.id, `${name}.png`), imageFormat: "png", puppeteerInstance: browser });
+    const composition = await selectComposition({ serveUrl, port, id: "Cover", inputProps, puppeteerInstance: browser });
+    await renderStill({ composition, serveUrl, port, inputProps, output: jobPath(job.id, `${name}.png`), imageFormat: "png", puppeteerInstance: browser });
   }
   job.hasCover = true; job.status = "completed"; update(100, "封面已生成");
 } catch (error) {

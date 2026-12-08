@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { captionStyles, type CaptionStyle, type RenderSettings as Settings } from "@/lib/contracts";
-import { defaultRender } from "@/lib/projects";
+import { defaultRender, newProjectRenderDefaults } from "@/lib/projects";
+import { defaultBgm } from "@/lib/bgm-preset";
 import { renderDefaults, type Pack } from "@/lib/style-packs";
 import { resolveSfxEnabled, sfxSlotDescriptions, sfxSlotLabels, sfxSlots, sfxPreviewUrl, type SfxSlot } from "@/lib/sfx";
 import type { ReactNode } from "react";
@@ -22,9 +23,10 @@ export default function RenderSettings({ value, disabled: busyDisabled, onChange
   const tabs = [{ id: "captions", label: "字幕" }, { id: "sound", label: "声音" }, { id: "packaging", label: "包装" }];
   const panel = (id: string) => tabbed ? { role: "tabpanel", id: `${tabId}-${id}-panel`, "aria-labelledby": `${tabId}-${id}`, hidden: tab !== id, tabIndex: 0 } : {};
   const [bgmName, setBgmName] = useState(""), [uploading, setUploading] = useState(false), [error, setError] = useState("");
+  const musicLabel = value.bgmId === defaultBgm.id ? defaultBgm.name : bgmName || "已上传的音乐";
   const [slotBusy, setSlotBusy] = useState<SfxSlot | "">(""), [sfxError, setSfxError] = useState("");
   useEffect(() => {
-    if (!value.bgmId) return;
+    if (!value.bgmId || value.bgmId === defaultBgm.id) return;
     let cancelled = false;
     fetch(publicProjectId ? `/api/public/projects/${publicProjectId}/data/bgm` : `/api/bgm/${value.bgmId}?format=json`).then(r => r.ok ? r.json() : null).then(d => { if (!cancelled) setBgmName(d?.name || "已上传的音乐"); }).catch(() => {});
     return () => { cancelled = true; };
@@ -90,8 +92,9 @@ export default function RenderSettings({ value, disabled: busyDisabled, onChange
     {voiceControls}
     <fieldset className="field sound-section"><legend>背景音乐</legend>
       {value.bgmId
-        ? <div className="bgm-row"><span className="bgm-name" title={bgmName}>♪ {bgmName || "已上传的音乐"}</span><button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ bgmId: undefined })}>移除</button></div>
-        : <label className={`upload-drop ${uploading ? "is-busy" : ""}`}><input type="file" accept=".mp3,.m4a,.wav,.aac,.ogg,audio/*" disabled={disabled || uploading} onChange={e => upload(e.target.files?.[0])} /><strong>{uploading ? "正在上传…" : "上传音乐文件"}</strong><span>MP3、M4A、WAV，30MB 以内。说话时自动压低，片尾淡出。请使用你有权使用的音乐。</span></label>}
+        ? <div className="bgm-row"><span className="bgm-name" title={musicLabel}>♪ {musicLabel}</span><button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ bgmId: undefined })}>移除</button></div>
+        : <><label className={`upload-drop ${uploading ? "is-busy" : ""}`}><input type="file" accept=".mp3,.m4a,.wav,.aac,.ogg,audio/*" disabled={disabled || uploading} onChange={e => upload(e.target.files?.[0])} /><strong>{uploading ? "正在上传…" : "上传音乐文件"}</strong><span>MP3、M4A、WAV，30MB 以内。说话时自动压低，片尾淡出。请使用你有权使用的音乐。</span></label>
+          <button type="button" className="link-button" disabled={disabled || uploading} onClick={() => onChange({ bgmId: defaultBgm.id, bgmVolume: newProjectRenderDefaults.bgmVolume })}>使用默认音乐</button></>}
       {value.bgmId && <label className="field sound-volume"><span>音乐音量 <output>{Math.round(value.bgmVolume * 100)}%</output></span><input aria-label="音乐音量" type="range" min={0} max={100} value={Math.round(value.bgmVolume * 100)} disabled={disabled} onChange={e => onChange({ bgmVolume: Number(e.target.value) / 100 })} /></label>}
       {error && <p className="field-error" role="alert">{error}</p>}
     </fieldset>
@@ -134,6 +137,6 @@ export default function RenderSettings({ value, disabled: busyDisabled, onChange
     </fieldset>
     </div>
     {tabbed && tab !== "sound" && <p className="field-note">调整后可在实时预览中查看。</p>}
-    <button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ ...defaultRender, ...renderDefaults(pack), sfxEnabled: resolveSfxEnabled(defaultRender), bgmId: value.bgmId, sfxCustom: undefined })}>恢复{pack ? "本风格的" : ""}默认设置</button>
+    <button type="button" className="link-button" disabled={disabled} onClick={() => onChange({ ...defaultRender, ...renderDefaults(pack), ...newProjectRenderDefaults, sfxEnabled: resolveSfxEnabled({ ...defaultRender, ...newProjectRenderDefaults }), bgmId: value.bgmId, sfxCustom: undefined })}>恢复{pack ? "本风格的" : ""}默认设置</button>
   </section>;
 }

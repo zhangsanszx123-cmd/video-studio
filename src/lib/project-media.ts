@@ -6,13 +6,17 @@ import { isProjectId, type Project } from "./projects";
 import { workspaceRoot } from "./studio-data";
 import type { VideoJob } from "./video-jobs";
 import { withImageAssetMutation } from "./assets";
+import { defaultBgm } from "./bgm-preset";
 
 type Kind = "assets" | "speech" | "bgm" | "sfx-custom" | "video-jobs";
 type References = Record<Kind, string[]>;
 const kinds: Kind[] = ["assets", "speech", "bgm", "sfx-custom", "video-jobs"];
 const empty = (): References => ({ assets: [], speech: [], bgm: [], "sfx-custom": [], "video-jobs": [] });
 const safeId = (kind: Kind, id: unknown): id is string => typeof id === "string" && (kind === "assets" ? /^[a-zA-Z0-9_-]{1,200}$/.test(id) : isProjectId(id));
-function add(refs: References, kind: Kind, id: unknown) { if (safeId(kind, id) && !refs[kind].includes(id)) refs[kind].push(id); }
+function add(refs: References, kind: Kind, id: unknown) {
+  if (kind === "bgm" && id === defaultBgm.id) return;
+  if (safeId(kind, id) && !refs[kind].includes(id)) refs[kind].push(id);
+}
 function merge(target: References, source: References) { for (const kind of kinds) for (const id of source[kind]) add(target, kind, id); }
 function collect(value: Partial<Project> & { speech?: string; task?: string }): References {
   const refs = empty();

@@ -167,7 +167,7 @@ export default function Storyboard() {
       <div className="split-stages" aria-label="拆分阶段">{["规划镜头", "编写分镜", "校验原文"].map((label, i) => <span key={label} className={i === (progress?.phase === "validating" ? 2 : progress?.phase === "writing" ? 1 : 0) ? "is-active" : ""}>{String(i + 1).padStart(2, "0")}　{label}</span>)}</div>
       {progress?.phase === "planning" && <p className="field-note">模型正在规划镜头，尚未返回可展示的分镜内容。</p>}
       {!!progress?.drafts?.length && <ol className="split-drafts" start={Math.max(1, progress.shots - progress.drafts.length + 1)} aria-label="已输出旁白草稿">{progress.drafts.map((draft, i) => <li key={i}>{draft}</li>)}</ol>}
-      <progress max={Math.max(1, progress?.targetShots || 1)} value={progress?.shots ? Math.min(progress.shots, progress.targetShots) : undefined} aria-label="分镜生成进度" />
+      <progress max={100} value={progress?.phase === "validating" ? 98 : progress?.shots ? Math.min(95, progress.shots / Math.max(1, progress.targetShots) * 95) : undefined} aria-label="分镜生成进度" />
     </div>}
     {splitting && !project.shots.length && <div className="storyboard-split-wait" aria-busy="true"><span className="spinner" aria-hidden="true" /><h2>正在编排镜头</h2><p>完成后会自动进入分镜工作台。</p></div>}
     {selected ? <div className="workbench-body">

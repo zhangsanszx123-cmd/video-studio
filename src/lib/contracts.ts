@@ -25,6 +25,7 @@ export type Shot = {
   emphasis?: string;
 };
 export type StudioConfig = {
+  imageModel?: import("./image-models").ImageModel;
   storyboardModel?: StoryboardModel;
   ratio: "9:16" | "16:9"; pace: "紧凑" | "标准"; style: string;
   shotDensity?: "精简" | "标准" | "细致"; imageResolution?: "1k" | "2k" | "4k";

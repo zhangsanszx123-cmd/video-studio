@@ -2,7 +2,7 @@ export const CHARS_PER_SECOND = 4.5;
 /** `default` is the fallback for values that are missing (legacy projects and speech were voiced at 1.0x). */
 export const SPEECH_SPEED = { min: 0.8, max: 1.5, step: 0.05, default: 1 } as const;
 /** Speed preselected for newly created projects. */
-export const NEW_PROJECT_SPEED = 1.3;
+export const NEW_PROJECT_SPEED = 1.1;
 /** Clamps a user/stored speed to the supported range; anything invalid becomes 1.0x. */
 export function normalizeSpeed(value: unknown): number {
   const n = Number(value);

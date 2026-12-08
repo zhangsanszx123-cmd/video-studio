@@ -38,9 +38,9 @@ export async function getPublicWorkbench(id: string): Promise<PublicWorkbench> {
     }
     const custom = Object.fromEntries(sfxSlots.filter(slot => source.render.sfxCustom?.[slot]).map(slot => [slot, id]));
     const render = normalizeRender(Object.fromEntries([...Object.keys(defaultRender), "sfxEnabled"].map(key => [key, (source.render as unknown as Record<string, unknown>)[key]])));
-    const { ratio, pace, style, shotDensity, imageResolution, platform, genre, speechSpeed, storyboardModel } = source.config;
+    const { ratio, pace, style, shotDensity, imageResolution, platform, genre, speechSpeed, storyboardModel, imageModel } = source.config;
     const project: Project = {
-      id, name: source.name, text: source.text, config: { ratio, pace, style, shotDensity, imageResolution, platform, genre, speechSpeed, storyboardModel }, meta: source.meta, shots: source.shots, tasks,
+      id, name: source.name, text: source.text, config: { ratio, pace, style, shotDensity, imageResolution, platform, genre, speechSpeed, storyboardModel, imageModel }, meta: source.meta, shots: source.shots, tasks,
       render: { ...render, bgmId: source.render.bgmId ? id : undefined, sfxCustom: Object.keys(custom).length ? custom : undefined },
       createdAt: source.createdAt, updatedAt: source.updatedAt, step: source.step, isPublic: true,
       speechId: source.speechId ? id : undefined, finalVideoId: source.finalVideoId ? id : undefined,

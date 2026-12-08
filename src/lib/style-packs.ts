@@ -23,7 +23,7 @@ const packRender: Record<Pack, PackRender> = {
   comic: { captionStyle: "comic", captionSize: 62, captionPosition: 89, showHook: true, showProgress: false, showEndCard: false, watermark: "仅代表个人观点，无任何不良导向" },
   warm: { captionStyle: "soft", captionSize: 70, captionPosition: 92, showHook: true, showProgress: false, showEndCard: false, watermark: "视频含AI生成内容" },
 };
-const packDensity: Record<Pack, NonNullable<StudioConfig["shotDensity"]>> = { comic: "精简", warm: "标准" };
+const packDensity: Record<Pack, NonNullable<StudioConfig["shotDensity"]>> = { comic: "标准", warm: "标准" };
 
 export function packOf(style: unknown): Pack | undefined {
   // Missing styles in legacy render props must not gain packaging when the new-project default changes.

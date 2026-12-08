@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { workspaceRoot } from "./studio-data";
-import { defaultConfig, defaultRender, emptyMeta, isEmptyProject, isProjectId, normalizeConfig, normalizeMeta, normalizeProject, normalizeRender, normalizeShot, type Project } from "./projects";
+import { defaultConfig, defaultRender, emptyMeta, isEmptyProject, isProjectId, newProjectRenderDefaults, normalizeConfig, normalizeMeta, normalizeProject, normalizeRender, normalizeShot, type Project } from "./projects";
+import { defaultBgm } from "./bgm-preset";
 import { normalizePublishCopy } from "./publish-copy";
 import { withLock } from "./lock";
 import { normalizeVisualStyle } from "./visual-styles";
@@ -28,11 +29,16 @@ export async function listProjects({ purgeAbandoned = true } = {}){
 }
 export function createProject(input:unknown){return withWorkspaceMutation(async()=>{
   const requested=(input&&typeof input==="object"?input:{}) as {config?:{style?:unknown};render?:Partial<Project["render"]>};
-  const initialRender=normalizeRender({...defaultRender,...renderDefaults(packOf(requested.config?.style??defaultConfig.style))});
+  const initialRender={...defaultRender,...renderDefaults(packOf(requested.config?.style??defaultConfig.style)),...newProjectRenderDefaults,bgmId:defaultBgm.id};
   const now=Date.now();
-  const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:initialRender,isPublic:false,revision:0};
-  const project=apply(p,input);
-  if(requested.render&&typeof requested.render==="object")project.render=normalizeRender({...initialRender,...requested.render});
+  const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:normalizeRender(initialRender),isPublic:false,revision:0};
+  const project=apply(p,input&&typeof input==="object"?{...input,config:{...defaultConfig,...("config" in input&&input.config&&typeof input.config==="object"?input.config:{})}}:input);
+  if(requested.render&&typeof requested.render==="object"){
+    const {sfxTransition,sfxEnabled}=requested.render;
+    project.render=normalizeRender({...initialRender,...requested.render,sfxEnabled:{
+      ...(typeof sfxTransition==="boolean"?{}:newProjectRenderDefaults.sfxEnabled),...sfxEnabled,
+    }});
+  }
   return write(project);
 });}
 function apply(project:Project,value:unknown):Project {
@@ -43,7 +49,7 @@ function apply(project:Project,value:unknown):Project {
   if(typeof input.text==="string"){if(input.text.length>10000)throw new Error("文案不能超过10000字。");next.text=input.text;}
   if(input.config&&typeof input.config==="object"){
     const c=normalizeConfig(input.config);
-    if(!["9:16","16:9"].includes(c.ratio)||!["紧凑","标准"].includes(c.pace)||typeof c.style!=="string"||c.style.length>500||!["1k","2k","4k"].includes(c.imageResolution||"1k")||!["精简","标准","细致"].includes(c.shotDensity||"精简"))throw new Error("项目设置无效。");
+    if(!["9:16","16:9"].includes(c.ratio)||!["紧凑","标准"].includes(c.pace)||typeof c.style!=="string"||c.style.length>500||!["1k","2k","4k"].includes(c.imageResolution||"1k")||!["精简","标准","细致"].includes(c.shotDensity||"标准"))throw new Error("项目设置无效。");
     c.style=normalizeVisualStyle(c.style);
     next.config=c;
   }

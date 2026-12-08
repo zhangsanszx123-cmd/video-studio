@@ -6,7 +6,7 @@ import path from "node:path";
 import { localAuthorized, localKeys, localSettingsSummary, saveLocalSettings } from "./local-settings";
 test("local credentials require a launcher token and exact origin, persist without echoing keys, and can be cleared", async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "yingke-local-settings-"));
-  const names = ["YINGKE_LOCAL_MODE", "YINGKE_LOCAL_HOME", "YINGKE_LOCAL_TOKEN", "APP_URL", ...localKeys, "TOAPIS_BASE_URL", "VOLCENGINE_TTS_VOICE_ID"];
+  const names = ["YINGKE_LOCAL_MODE", "YINGKE_LOCAL_HOME", "YINGKE_LOCAL_TOKEN", "APP_URL", ...localKeys, "GRSAI_BASE_URL", "TOAPIS_BASE_URL", "VOLCENGINE_TTS_VOICE_ID"];
   const before = Object.fromEntries(names.map(name => [name, process.env[name]]));
   t.after(async () => { for (const name of names) { if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name]; } await rm(root, { recursive: true, force: true }); });
   process.env.YINGKE_LOCAL_MODE = "1"; process.env.YINGKE_LOCAL_HOME = root; process.env.YINGKE_LOCAL_TOKEN = "a".repeat(64); process.env.APP_URL = "http://localhost:3101";
@@ -19,6 +19,11 @@ test("local credentials require a launcher token and exact origin, persist witho
   assert.equal(localAuthorized(new Request("http://localhost:3101/api/local/settings", { headers: { ...headers, Host: "evil.example" } })), false);
   const summary = await saveLocalSettings({ TOAPIS_API_KEY: "test-private-key", VOLCENGINE_TTS_API_KEY: "test-voice-key" });
   assert.ok(summary.configured.TOAPIS_API_KEY); assert.ok(!JSON.stringify(summary).includes("test-private-key"));
+  const grsai = await saveLocalSettings({ GRSAI_API_KEY: "grsai-test-secret", GRSAI_BASE_URL: "https://grsaiapi.com" });
+  assert.equal(grsai.grsaiBaseUrl, "https://grsaiapi.com");
+  assert.ok(grsai.configured.GRSAI_API_KEY);
+  assert.ok(!JSON.stringify(grsai).includes("grsai-test-secret"));
+  await assert.rejects(saveLocalSettings({ GRSAI_BASE_URL: "https://evil.example" }));
   await saveLocalSettings({ TOAPIS_API_KEY: "", TIKHUB_API_KEY: "test-hot-key" });
   const saved = JSON.parse(await readFile(path.join(root, "settings.json"), "utf8"));
   assert.equal(saved.TOAPIS_API_KEY, "test-private-key"); assert.equal(process.env.TOAPIS_API_KEY, "test-private-key");

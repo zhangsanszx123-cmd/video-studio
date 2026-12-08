@@ -1,4 +1,4 @@
-import { providerFetch, requiredEnv, toapisUrl, validText } from "./providers";
+import { providerFetch, textProvider, validText } from "./providers";
 import { genres, platforms, type Genre, type Platform } from "./contracts";
 import { densityChars, parseModelJson, repairNarration, storyboardMessages, validateStoryboard, type Density } from "./storyboard";
 import { STORYBOARD_IDLE_MS, STORYBOARD_TIMEOUT_MS } from "./storyboard-timeout";
@@ -20,16 +20,17 @@ async function chat(messages: Message[], onProgress: Progress, signal: AbortSign
   resetIdleTimer();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    const response = await providerFetch(toapisUrl("/chat/completions"), {
+    const provider = textProvider(model);
+    const response = await providerFetch(provider.url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${requiredEnv("TOAPIS_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages, stream: true }),
+      headers: { Authorization: `Bearer ${provider.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: provider.model, messages, stream: true }),
       signal: AbortSignal.any([signal, idle.signal]),
     }, STORYBOARD_TIMEOUT_MS);
     if (!response.headers.get("content-type")?.includes("text/event-stream")) {
       const data = await response.json();
       const content = data.choices?.[0]?.message?.content;
-      if (typeof content !== "string") throw new Error("文本接口返回格式不匹配，请核对 ToAPIs 文档。");
+      if (typeof content !== "string") throw new Error("文本接口返回格式不匹配，请核对所选服务商文档。");
       return content;
     }
     if (!response.body) throw new Error("文本接口没有返回内容，请重试。");
@@ -49,12 +50,19 @@ async function chat(messages: Message[], onProgress: Progress, signal: AbortSign
         let chunk;
         try { chunk = JSON.parse(data); } catch { continue; }
         if (chunk?.error) throw new Error("文本服务返回了错误，分镜未生成，请稍后重试。");
-        const delta = chunk?.choices?.[0]?.delta;
+        const choice = chunk?.choices?.[0];
+        const delta = choice?.delta;
         const written = typeof delta?.content === "string" ? delta.content : "";
         const reasoning = typeof delta?.reasoning_content === "string" ? delta.reasoning_content : "";
         if (written || reasoning) resetIdleTimer();
         content += written;
         thinking += reasoning.length;
+        // Some compatible providers emit a terminal choice but leave the SSE connection open.
+        // Append its final delta before stopping; do not wait for a separate [DONE] frame.
+        if (choice?.finish_reason === "stop") { finished = true; break; }
+        if (choice?.finish_reason === "length") throw new Error("模型达到输出长度上限，分镜可能不完整。请减少文案长度或选择更精简的分镜密度后再手动生成。");
+        if (choice?.finish_reason === "content_filter") throw new Error("分镜输出被服务商内容审核中止，请检查文案；未自动重试。");
+        if (choice?.finish_reason) throw new Error("模型以非正常方式结束，分镜未完成；未自动重试，请检查服务商记录。");
       }
       if (Date.now() - last > 500) { onProgress(content.length, content, thinking); last = Date.now(); }
       if (done) break;
@@ -92,7 +100,7 @@ export async function storyboardResponse(request: Request) {
       };
       try {
         const text = validText(body.text);
-        const density: Density = typeof body.shotDensity === "string" && Object.hasOwn(densityChars, body.shotDensity) ? body.shotDensity as Density : "精简";
+        const density: Density = typeof body.shotDensity === "string" && Object.hasOwn(densityChars, body.shotDensity) ? body.shotDensity as Density : "标准";
         const platform: Platform = platforms.includes(body.platform as Platform) ? body.platform as Platform : "抖音";
         const genre: Genre = genres.includes(body.genre as Genre) ? body.genre as Genre : "知识";
         const pack = packOf(body.style);

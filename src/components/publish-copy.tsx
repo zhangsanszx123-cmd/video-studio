@@ -22,7 +22,7 @@ export default function PublishCopyPanel() {
     if (copy && !window.confirm("重新生成会覆盖当前的标题、简介和标签（包括你手动改过的内容），继续？")) return;
     setBusy(true); setError("");
     try {
-      const next = await api<PublishCopy>("/api/publish-copy", { json: { text, title: project.meta.title, hook: project.meta.hook, platform, genre: project.config.genre }, timeout: 150_000 });
+      const next = await api<PublishCopy>("/api/publish-copy", { json: { text, title: project.meta.title, hook: project.meta.hook, platform, genre: project.config.genre, storyboardModel: project.config.storyboardModel }, timeout: 150_000 });
       update({ publish: { ...normalizePublishCopy(next), selected: 0, basis } });
       setTagDraft(null);
     } catch (e) { setError(message(e, "生成发布文案失败。")); }

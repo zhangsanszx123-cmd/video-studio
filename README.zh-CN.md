@@ -34,6 +34,8 @@ npm test   # 分镜校验、项目迁移、时间轴对齐、字幕分组、文�
 
 ## 启动
 
+Grsai / ToAPIs 的模型选择与配置说明见网站 [使用文档 `/help`](/help)。开发环境配置 `GRSAI_API_KEY`，`GRSAI_BASE_URL` 默认 `https://grsai.dakka.com.cn`（可改为全球节点 `https://grsaiapi.com`），ToAPIs 保留独立配置。新项目生图默认 Grsai GPT Image 2；可选 2.5、2.6，均为 1K；旧项目默认继续 ToAPIs。封面固定 Grsai GPT Image 2.6 / 1K，发布文案跟随所选分镜文本模型。密钥只放服务端环境文件或 Windows 本地 API 配置，不放项目或前端代码。
+
 Windows 用户本地安装版的构建、API 配置、数据目录与发布方式见 [Windows 本地版](docs/windows-local-package.md)。导航菜单提供「使用文档」「下载」；安装用户填写自己的 API Key，程序包不包含平台密钥。网站部署需另外发布安装包文件，Git 推送只更新代码。
 
 需要 Node.js 20.9+（当前使用 Node 24）。在项目目录运行：

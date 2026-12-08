@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/components/project-provider";
 import StylePicker from "@/components/style-picker";
+import { imageModels, normalizeImageModel, supportsHighResolution, type ImageModel } from "@/lib/image-models";
 import { genres, platforms, type StudioConfig } from "@/lib/contracts";
 import { checkScript, normalizeSpeed, SPEECH_SPEED } from "@/lib/script-check";
 import { applyStyle } from "@/lib/style-packs";
@@ -83,10 +84,11 @@ export default function Setup() {
         <Segmented className="ratio-options" label="画面比例" value={config.ratio} disabled={disabled} options={[{ value: "16:9", label: "横屏", hint: "16:9" }, { value: "9:16", label: "竖屏", hint: "9:16" }] as const} onChange={ratio => setConfig({ ratio })} />
         <StylePicker value={config.style} disabled={disabled} onChange={chooseStyle} />
         <div className="setup-detail-grid">
-          <label className="field"><span>分镜密度</span><select className="input" value={config.shotDensity || "精简"} disabled={disabled} onChange={e => setConfig({ shotDensity: e.target.value as StudioConfig["shotDensity"] })}><option value="精简">精简 · 约60字一镜</option><option value="标准">标准 · 约35字一镜</option><option value="细致">细致 · 约20字一镜</option></select></label>
+          <label className="field"><span>分镜密度</span><select className="input" value={config.shotDensity || "标准"} disabled={disabled} onChange={e => setConfig({ shotDensity: e.target.value as StudioConfig["shotDensity"] })}><option value="精简">精简 · 约60字一镜</option><option value="标准">标准 · 约35字一镜</option><option value="细致">细致 · 约20字一镜</option></select></label>
           <label className="field"><span>运镜力度</span><select className="input" value={config.pace} disabled={disabled} onChange={e => setConfig({ pace: e.target.value as StudioConfig["pace"] })}><option value="紧凑">紧凑</option><option value="标准">舒缓</option></select></label>
         </div>
-        <Segmented label="图片清晰度" value={config.imageResolution || "1k"} disabled={disabled} options={[{ value: "1k", label: "1K" }, { value: "2k", label: "2K" }, { value: "4k", label: "4K" }] as const} onChange={imageResolution => setConfig({ imageResolution })} />
+        <label className="field"><span>生图模型</span><select className="input" value={normalizeImageModel(config.imageModel)} disabled={disabled} onChange={e => { const imageModel = e.target.value as ImageModel; setConfig({ imageModel, ...(!supportsHighResolution(imageModel) ? { imageResolution: "1k" } : {}) }); }}>{imageModels.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+        <Segmented label="图片清晰度" value={config.imageResolution || "1k"} disabled={disabled} options={(supportsHighResolution(config.imageModel) ? [{ value: "1k", label: "1K" }, { value: "2k", label: "2K" }, { value: "4k", label: "4K" }] : [{ value: "1k", label: "1K" }]) as { value: "1k" | "2k" | "4k"; label: string }[]} onChange={imageResolution => setConfig({ imageResolution })} />
         <label className="field setup-speed"><span>配音语速 <output>{speed.toFixed(2)}x</output></span><input type="range" min={SPEECH_SPEED.min} max={SPEECH_SPEED.max} step={SPEECH_SPEED.step} value={speed} disabled={disabled} onChange={e => setSpeed(Number(e.target.value))} aria-label="配音语速" /><span className="speed-scale"><span>{SPEECH_SPEED.min.toFixed(2)}x</span><span>{SPEECH_SPEED.max.toFixed(2)}x</span></span></label>
       </aside>
     </div>

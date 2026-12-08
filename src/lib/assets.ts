@@ -8,6 +8,7 @@ import { workspaceRoot } from "./studio-data";
 import { IMAGE_DOWNLOAD_MS, IMAGE_PROVIDER_QUERY_MS } from "./image-timeouts";
 import { withLock } from "./lock";
 import type { ImageVariant } from "./image-variant";
+import { queryGrsaiImage } from "./grsai";
 
 const execute = promisify(execFile);
 
@@ -40,9 +41,10 @@ export async function findImageAsset(taskId: string) {
 /** Domains ToAPIs serves finished images from (files.toapis.xyz since late 2026). */
 const IMAGE_HOSTS = ["toapis.cn", "toapis.com", "toapis.xyz"];
 
-export function allowedImageUrl(raw: string) {
+export function allowedImageUrl(raw: string, taskId?: string) {
   const url = new URL(raw);
-  if (url.protocol !== "https:" || !IMAGE_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) throw new Error("分镜图地址不是允许的素材域名。");
+  const hosts = taskId?.startsWith("grsai_") ? ["aitohumanize.com"] : IMAGE_HOSTS;
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443") || !hosts.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) throw new Error("分镜图地址不是允许的素材域名。");
   return url;
 }
 
@@ -50,7 +52,7 @@ export function allowedImageUrl(raw: string) {
 export async function cacheImageAsset(taskId: string, remoteUrl: string) {
   const existing = await findImageAsset(taskId);
   if (existing) return existing;
-  const image = await fetch(allowedImageUrl(remoteUrl), { signal: AbortSignal.timeout(IMAGE_DOWNLOAD_MS), redirect: "error" });
+  const image = await fetch(allowedImageUrl(remoteUrl, taskId), { signal: AbortSignal.timeout(IMAGE_DOWNLOAD_MS), redirect: "error" });
   const type = image.headers.get("content-type")?.split(";")[0].trim() || "";
   if (!image.ok || !(type in extensions)) throw new Error("下载分镜图失败。");
   if (Number(image.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("分镜图不能超过20MB。");
@@ -81,11 +83,27 @@ function imageTaskMarker(taskId: string) {
 
 export async function rememberImageTask(taskId: string) {
   await mkdir(path.join(workspaceRoot(), "image-tasks"), { recursive: true });
-  await writeFile(imageTaskMarker(taskId), "");
+  await writeFile(imageTaskMarker(taskId), "", { flag: "wx" }).catch(error => { if (error.code !== "EEXIST") throw error; });
 }
 
 export async function queryImageTask(taskId: string): Promise<ProviderTask> {
   await access(imageTaskMarker(taskId)).catch(() => { throw new Error("图片任务不存在，请重新生成。"); });
+  if (taskId.startsWith("flowpilot_")) throw new Error("本机生图服务已停用；已保存的图片仍可使用，未完成任务请先核查原服务记录。");
+  if (taskId.startsWith("grsai_")) {
+    const saved = await readFile(imageTaskMarker(taskId), "utf8");
+    if (saved) return JSON.parse(saved) as ProviderTask;
+    const task = await queryGrsaiImage(taskId);
+    if (task.status === "completed") {
+      allowedImageUrl(task.result!.data[0].url, taskId);
+      await withImageAssetMutation(taskId, async () => {
+        await access(imageTaskMarker(taskId));
+        const temp = `${imageTaskMarker(taskId)}.tmp`;
+        await writeFile(temp, JSON.stringify(task));
+        await rename(temp, imageTaskMarker(taskId));
+      });
+    }
+    return task;
+  }
   const key = process.env.TOAPIS_API_KEY?.trim();
   if (!key) throw new Error(process.env.YINGKE_LOCAL_MODE === "1" ? "请在“API 配置”中填写 TOAPIS_API_KEY" : "请在 .env.local 中配置 TOAPIS_API_KEY");
   const base = (process.env.TOAPIS_BASE_URL || "https://toapis.cn/v1").replace(/\/$/, "");

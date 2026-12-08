@@ -5,6 +5,7 @@ import { availableParallelism } from "node:os";
 import path from "node:path";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { jobPath, readJob, renderDirectory, replaceRenderFile, writeJob } from "../src/lib/video-jobs";
+import { renderChromiumOptions, renderPort } from "../src/lib/render-network";
 
 const job = readJob(process.argv[2]);
 process.env.YINGKE_RENDER_PROCESS_AUDIT = jobPath(job.id, "processes.jsonl");
@@ -20,11 +21,12 @@ try {
   update(8, "正在准备渲染浏览器");
   const installed = await ensureBrowser({ logLevel: "error", chromeMode: "headless-shell" });
   if (!("path" in installed)) throw new Error("没有可用的渲染浏览器。");
-  browser = await openBrowser("chrome", { browserExecutable: installed.path, chromeMode: "headless-shell", chromiumOptions: { headless: true, gl: "swangle" }, logLevel: "error" });
+  browser = await openBrowser("chrome", { browserExecutable: installed.path, chromeMode: "headless-shell", chromiumOptions: renderChromiumOptions, logLevel: "error" });
+  const port = await renderPort();
   update(10, "正在生成封面");
-  const coverComposition = await selectComposition({ serveUrl, id: "Cover", inputProps: cover, puppeteerInstance: browser });
-  await renderStill({ composition: coverComposition, serveUrl, inputProps: cover, output: jobPath(job.id, "png"), imageFormat: "png", puppeteerInstance: browser });
-  const composition = await selectComposition({ serveUrl, id: "FinalVideo", inputProps: video, puppeteerInstance: browser });
+  const coverComposition = await selectComposition({ serveUrl, port, id: "Cover", inputProps: cover, puppeteerInstance: browser });
+  await renderStill({ composition: coverComposition, serveUrl, port, inputProps: cover, output: jobPath(job.id, "png"), imageFormat: "png", puppeteerInstance: browser });
+  const composition = await selectComposition({ serveUrl, port, id: "FinalVideo", inputProps: video, puppeteerInstance: browser });
   let lastWrite = 0;
   let lastActivity = Date.now(), lastProgress = "";
   const { cancel, cancelSignal } = makeCancelSignal();
@@ -35,7 +37,7 @@ try {
     cancel();
   }, 10_000);
   await renderMedia({
-    composition, serveUrl, codec: "h264", audioCodec: "aac", outputLocation: jobPath(job.id, "partial.mp4"), inputProps: video,
+    composition, serveUrl, port, codec: "h264", audioCodec: "aac", outputLocation: jobPath(job.id, "partial.mp4"), inputProps: video,
     puppeteerInstance: browser, concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || (process.platform === "win32" ? 2 : Math.max(2, Math.floor(availableParallelism() / 2))))), crf: 23, pixelFormat: "yuv420p", cancelSignal,
     onProgress: ({ progress, stitchStage, renderedFrames, encodedFrames }) => {
       const checkpoint = `${renderedFrames}/${encodedFrames}/${stitchStage}/${progress}`;

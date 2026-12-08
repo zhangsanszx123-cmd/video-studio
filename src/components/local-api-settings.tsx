@@ -2,28 +2,30 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 const services = [
+  { key: "GRSAI_API_KEY", label: "Grsai API Key", text: "用于 Grsai 文本模型和 GPT Image 生图。", href: "https://grsai.ai/zh/dashboard/api-keys", site: "前往 Grsai 获取" },
   { key: "TOAPIS_API_KEY", label: "ToAPIs API Key", text: "用于 AI 拆分镜和生成画面。", href: "https://toapis.com/", site: "前往 ToAPIs 获取" },
   { key: "VOLCENGINE_TTS_API_KEY", label: "火山引擎配音 API Key", text: "用于生成旁白配音，需要开通对应语音服务。", href: "https://console.volcengine.com/speech/app", site: "前往火山引擎控制台获取" },
 ] as const;
-type Summary = { configured: Record<string, boolean>; baseUrl: string; voiceId: string };
+type Summary = { configured: Record<string, boolean>; baseUrl: string; grsaiBaseUrl: string; voiceId: string };
 export default function LocalApiSettings() {
   const [summary, setSummary] = useState<Summary>();
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [clearKeys, setClearKeys] = useState<string[]>([]);
   const [baseUrl, setBaseUrl] = useState("https://toapis.cn/v1");
+  const [grsaiBaseUrl, setGrsaiBaseUrl] = useState("https://grsai.dakka.com.cn");
   const [voiceId, setVoiceId] = useState("multi_female_mizai_v3_uranus_bigtts");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     fetch("/api/local/settings", { cache: "no-store" }).then(async response => {
       const data = await response.json(); if (!response.ok) throw new Error(data.error);
-      setSummary(data); setBaseUrl(data.baseUrl); setVoiceId(data.voiceId);
+      setSummary(data); setBaseUrl(data.baseUrl); setGrsaiBaseUrl(data.grsaiBaseUrl); setVoiceId(data.voiceId);
     }).catch(() => setNotice("请通过桌面上的“映刻”快捷方式打开配置页面。"));
   }, []);
   async function save(event: React.FormEvent) {
     event.preventDefault(); setSaving(true); setNotice("");
     try {
-      const response = await fetch("/api/local/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...keys, clearKeys, TOAPIS_BASE_URL: baseUrl, VOLCENGINE_TTS_VOICE_ID: voiceId }) });
+      const response = await fetch("/api/local/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...keys, clearKeys, GRSAI_BASE_URL: grsaiBaseUrl, TOAPIS_BASE_URL: baseUrl, VOLCENGINE_TTS_VOICE_ID: voiceId }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error);
       setSummary(data); setKeys({}); setClearKeys([]); setNotice("配置已保存到本机并生效。保存不会调用付费接口。");
     } catch (error) { setNotice(error instanceof Error ? error.message : "保存失败，请重试。"); }
@@ -37,6 +39,7 @@ export default function LocalApiSettings() {
     </div>)}
     <details><summary>服务地址与配音音色</summary><label className="field"><span>ToAPIs API 地址</span><input className="input" type="url" maxLength={2048} value={baseUrl} disabled={!summary || saving} onChange={event => setBaseUrl(event.target.value)} /></label><label className="field"><span>配音音色 ID</span><input className="input" maxLength={2048} value={voiceId} disabled={!summary || saving} onChange={event => setVoiceId(event.target.value)} /></label></details>
     {notice && <p className="banner" role="status">{notice}</p>}
+    <label className="field"><span>Grsai 服务节点</span><select className="input" value={grsaiBaseUrl} disabled={!summary || saving} onChange={event => setGrsaiBaseUrl(event.target.value)}><option value="https://grsai.dakka.com.cn">国内节点</option><option value="https://grsaiapi.com">全球节点</option></select></label>
     <div className="guide-actions"><button className="button primary" disabled={!summary || saving}>{saving ? "保存中…" : "保存本地配置"}</button><Link className="button secondary" href="/">进入工作台</Link></div>
     <p className="field-note">生图、拆分镜与配音仍需联网，费用由对应服务商收取。本机视频渲染使用你的电脑资源。</p>
   </form>;

@@ -1,4 +1,12 @@
 import "server-only";
+import { grsaiBase, grsaiKey } from "./grsai";
+import { providerFailure } from "./provider-error";
+
+export function textProvider(model: string) {
+  return model.startsWith("grsai:")
+    ? { url: `${grsaiBase()}/v1/chat/completions`, key: grsaiKey(), model: model.slice(6) }
+    : { url: toapisUrl("/chat/completions"), key: requiredEnv("TOAPIS_API_KEY"), model };
+}
 
 export function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
@@ -15,8 +23,7 @@ export async function providerFetch(url: string, init: RequestInit, timeoutMs = 
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   const response = await fetch(url, { ...init, cache: "no-store", signal });
   if (!response.ok) {
-    // Do not forward upstream bodies, which can contain credentials or internal URLs.
-    throw new Error(`服务商请求失败（HTTP ${response.status}），请检查密钥、服务权限和账户余额。`);
+    throw await providerFailure(response, new URL(url).hostname.includes("grsai") ? "Grsai " : "服务商");
   }
   return response;
 }

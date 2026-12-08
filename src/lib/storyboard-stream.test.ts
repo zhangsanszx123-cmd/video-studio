@@ -53,3 +53,46 @@ test("a browser timeout shows a storyboard-specific message", async t => {
   t.mock.method(globalThis, "fetch", async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); });
   await assert.rejects(streamStoryboard({ text }, () => {}), /拆分分镜等待超时/);
 });
+
+for (const combined of [false, true]) {
+  test(`a terminal stop finishes without DONE or EOF and preserves the final delta (combined=${combined})`, { timeout: 3000 }, async t => {
+    const previous = process.env.GRSAI_API_KEY;
+    process.env.GRSAI_API_KEY = "mock-only";
+    t.after(() => { if (previous === undefined) delete process.env.GRSAI_API_KEY; else process.env.GRSAI_API_KEY = previous; });
+    let cancelled = false, calls = 0;
+    const payload = JSON.stringify(storyboard);
+    t.mock.method(globalThis, "fetch", async () => {
+      calls++;
+      return new Response(new ReadableStream({
+        start(controller) {
+          if (!combined) controller.enqueue(encode(JSON.stringify({ choices: [{ delta: { content: payload.slice(0, -1) } }] })));
+          controller.enqueue(encode(JSON.stringify({ choices: [{ delta: { content: combined ? payload : payload.slice(-1) }, finish_reason: "stop" }] })));
+          // Deliberately do not close: the terminal event alone must complete the request.
+        },
+        cancel() { cancelled = true; },
+      }), { headers: { "Content-Type": "text/event-stream" } });
+    });
+    const response = await storyboardResponse(new Request("http://localhost/api/storyboard", { method: "POST", body: JSON.stringify({ text, storyboardModel: "grsai:gpt-6.1-sol" }) }));
+    const output = await response.text();
+    assert.match(output, /"type":"result"/);
+    assert.match(output, /"phase":"validating"/);
+    assert.equal(calls, 1);
+    assert.equal(cancelled, true);
+  });
+}
+
+test("length-limited streams report incomplete output without another paid generation", { timeout: 3000 }, async t => {
+  const previous = process.env.TOAPIS_API_KEY;
+  process.env.TOAPIS_API_KEY = "mock-only";
+  t.after(() => { if (previous === undefined) delete process.env.TOAPIS_API_KEY; else process.env.TOAPIS_API_KEY = previous; });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return new Response(new ReadableStream({ start(controller) { controller.enqueue(encode(JSON.stringify({ choices: [{ delta: { content: '{"shots":[' }, finish_reason: "length" }] }))); } }), { headers: { "Content-Type": "text/event-stream" } });
+  });
+  const response = await storyboardResponse(new Request("http://localhost/api/storyboard", { method: "POST", body: JSON.stringify({ text }) }));
+  const output = await response.text();
+  assert.match(output, /输出长度上限/);
+  assert.doesNotMatch(output, /"type":"result"/);
+  assert.equal(calls, 1);
+});

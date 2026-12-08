@@ -1,84 +1,71 @@
-# 当前交接（2026-12-08）
+# 当前交接（2026-12-09）
 
-## 当前目标
+## 当前目标与工作区
 
-- **部署传输修复（2026-12-08）**：GHCR 重试版本 `bd8423d` 已推送，但用户日志确认连续响应头超时/连接重置。现已将 CI 切换为 SSH 归档断点续传，复用既有导入校验/健康检查/回滚；服务器不再拉取 GHCR。传输 ID 由归档校验值生成，接收端持锁保留 partial，重连查询真实大小后续传；完整文件校验失败才清除重传。接收限时 180 分钟、部署 job 240 分钟，5 秒一次传输量/速度/ETA（送入 SSH 的估算值，服务端校验才确认完成）。相同构建产物可跨 deploy job 重跑续传，重新构建不保证归档相同。未完成归档保留在服务器，需留意磁盘空间。相关实现：`deploy/send-image.mjs`、`deploy/receive-release.sh`、`deploy/send-image.test.mjs`、`.github/workflows/deploy.yml`，详见部署文档。以下其他功能验证为此前阶段记录。
-- **生产环境 3Mbps 低带宽性能优化（已实现并本地全量验证，待提交与部署）**
-- **Windows 本地安装包（已实现、已打包并复验绿灯，待提交与干净 Windows 机器验收）**
+- Grsai 接入、流式结束处理、渲染网络、预览布局和新项目默认设置已完成本地验证。发布后待生产验收。
+- 本轮基于 `main` 的 `33e2ed5` 开发。推送 `main` 会触发自动构建和生产发布，实际发布状态以该次工作流为准。
+- 开发服务本轮已启动于 `http://localhost:3000`，交接前访问正常；新会话先检查实例，避免重复启动。
 
 ## 最近完成
 
-### 1. 生产环境低带宽性能优化（本次完成）
-- **线上排查结论**：SSH 实测 `43.143.85.207`（腾讯云轻量 4核4G / 3Mbps ≈ 375 KB/s）无渲染进程残留、本机 Next 响应 5~11ms；瓶颈是 24 镜项目直接拉取 ~24 MB 原始 PNG + `no-store` 重复下载 + 7.71 MB 字体。
-- **线上 OpenResty 已生效**（`/www/sites/douyin.ai-video.site/proxy/root.conf`，备份在 `/www/sites/douyin.ai-video.site/root.conf.bak`）：精简 `8085 → 13005` 代理跳数，为 `/_next/static/`、`/fonts/` 开启 1 年强缓存，为 `/style-previews/`、`/style-reference.png` 开启 30 天缓存，动态路由与 `/api/public/*` 保持原有安全语义；已通过 `openresty -t`、热重载与实时 HTTPS 响应头校验。
-- **图片多规格分档（`?variant=thumb|preview`）**：
-  - 新增 `src/lib/image-variant.ts`（`parseImageVariant`、`withImageVariant`），在 `src/lib/assets.ts` 新增 `resolveImageVariant` / `resolveImageAsset`，复用 `ffmpeg` 按需生成并原子落盘 WebP（不可用时回退 JPEG，再回退原图）至工作区 `asset-variants/`：`thumb`（长边 640px）、`preview`（长边 1280px）；原图仍用于服务端高清渲染与原图下载。
-  - `src/lib/project-media.ts` 在删除项目预检与清理中同步删除独占 `asset-variants/<taskId>.*`。
-  - 首页预览、创作广场、我的项目、分镜时间轴改用 `thumb` + `loading="lazy" decoding="async"`；分镜主舞台、大图弹窗及浏览器 Player 预览（`src/lib/preview.ts`）改用 `preview`。
-- **安全 HTTP 缓存与 ETag/304**：
-  - `src/lib/session.ts` 保留路由显式设置的 `Cache-Control`（修复此前 `studioRoute` 覆盖 `/api/assets/[taskId]` 强缓存的问题）。
-  - `src/lib/http-range.ts` 增加 `fileEtag`、`etagMatches` 与 `304 Not Modified` 支持。
-  - `/api/assets/[taskId]` 改为流式 `fileRangeResponse`，返回 `private, max-age=31536000, immutable` + `ETag` + `?variant=`。
-  - `/api/public/projects/[projectId]/media/[kind]` 每次仍先执行 `publicProjectMedia` 校验公开状态与归属，通过后返回 `Cache-Control: no-cache` + `ETag`（命中返回 `304`），取消公开或删除后即使带旧 `If-None-Match` 仍立刻返回 `404`（`Cache-Control: no-store`）。
+### Grsai 与 ToAPIs
 
-### 2. 首页、导航、下载与本地配置交互调整（本次完成）
-- 首页（`/`）登录前后完全一致：移除首页「我的项目」区块，新增 `src/components/signed-in-landing.tsx` 与独立页面 `src/app/projects/page.tsx`（「新建视频项目」紧跟标题右侧）；优化首屏左右间距与两行主标题（「让你的文案，有画面，有声音。」+ 粉紫渐变高亮）。
-- 顶部导航 `src/components/site-header.tsx`：「我的项目」指向 `/projects`，「抖音热榜」移至导航末尾。
-- `/downloads` 下载按钮指向百度网盘（含提取码 `2qku`）；`/help` 与 `/local/settings` 补充 ToAPIs（`https://toapis.com/`）和火山引擎语音技术控制台（`https://console.volcengine.com/speech/app`）直达链接，并移除 TikHub 密钥配置项与说明。
+- 生图下拉框为单层列表，顺序：Grsai GPT Image 2、2.5、2.6，最后 ToAPIs GPT Image 2；ToAPIs 只有这一个生图模型。
+- 新项目默认 Grsai GPT Image 2。旧项目没有 `imageModel` 时继续使用 ToAPIs，已有明确选择保留；切换模型不会自动重新生图。
+- 当前接入的 Grsai 三个普通版均仅支持 1K，界面与服务端均限制；ToAPIs 保留 1K / 2K / 4K。
+- 分镜文本：Grsai Gemini 3.8 Flash、GPT 6.2 Sol、GPT 6.1 Sol 排在前；ToAPIs 保留 DeepSeek V4 Pro、Gemini 3.8 Flash、GPT 6.1 Sol。文本模型旧默认仍为 ToAPIs DeepSeek；发布文案跟随所选文本模型。
+- 封面独立固定 Grsai GPT Image 2.6 / 1K，不跟随分镜生图选择，支持 3:4、4:3 和原分镜参考图。
+- `GRSAI_API_KEY` 已确认能从本机环境加载，不能输出密钥。`GRSAI_BASE_URL` 默认国内 `https://grsai.dakka.com.cn`，可选全球 `https://grsaiapi.com`；Windows 配置页可分别保存两家密钥及 Grsai 节点。
+- Grsai 使用 `/v1/api/generate` + `GET /v1/api/result?id=…`；任务 ID 包含服务商及提交节点，不会因切换配置把旧任务发往其他节点/服务商。完成结果原子保存到工作区任务标记，下载只接受对应素材域名，不携带 API Key。
+- 沿用提交意图/回执及结果不明防重复计费。查询或下载失败只恢复原任务，不自动重新生图/跨商回退。Grsai 完成后的查询窗口为两小时，已下载文件长期使用。
+- 网站 `/help` 已补充 Grsai 密钥获取链接、模型选择、节点、封面及计费说明，HTTP 200 验证通过；README、`.env.example`、AGENTS 同步。
 
-### 3. 封面升级为 AI 统一标题风格生图 & 扁平美漫开场字号放大（本次完成，待提交/部署）
-- `src/remotion/parts/Intro.tsx` 与 `src/lib/render-signature.ts`：扁平美漫开场大字字号上限从 `100` 增至 `124`（`comicHookVersion=4`）。
-- `src/remotion/FinalVideo.tsx`：`Cover` 组件移除原有 CSS 黄字/粉紫胶囊叠字，只保留干净底图。
-- `src/lib/cover-prompt.ts`（及 `src/lib/cover-prompt.test.ts`）：默认标题改为粗笔手写海报字、少量飞白，奶白色叙述 + 浅黄色重点短语，末行可略向右错落；按动态标题长度与比例调整字号、语义换行（一至三行），不写死文案或分行；副标题仍为小号白色黑体。保留原图、不遮挡面部和关键道具、留足安全边距。
-- `POST /api/covers`（`src/app/api/covers/route.ts`）改为通过 `submitImageOnce` + `rememberImageTask` 调用 ToAPIs（`gpt-image-2`）按 `3:4` 或 `4:3` 生成 AI 封面图；`Project.covers` 新增 `prompt` 与 `tasks["3:4"|"4:3"]`，`project-media.ts` 同步清理独占 AI 封面，`public-projects.ts` / `public-workbench.ts` 同步支持公开只读展示与 `?variant=preview`。
-- `src/components/cover-panel.tsx`：支持查看/微调自动生成的统一风格提示词、单独或双比例一键生成 AI 封面（带明确计费确认）、下载原图 PNG，并兼容游客只读切换参考底图。
-- 本次手写提示词验证：提示词测试 **2/2**、`npx tsc --noEmit`、修改文件 ESLint 通过；当前示例项目无自定义提示词覆盖。未发起收费生图，实际 AI 排版效果待用户点击生成验收，未重新执行全量测试与构建。
-- 上阶段记录：`npx tsc --noEmit`、`npm test`（**102/102**）、`npx eslint`、`npm run build`、`git diff --check` 全量通过（本次未复跑该全量验证）。
+### 其他设置与流式分镜
 
-### 4. Windows 本地安装包（上阶段实现，本次修复并重打）
-- 完整实现见 `docs/windows-local-package.md`：`packaging/windows/`、`scripts/package-windows.mjs`、`/help`、`/downloads`、`/local/settings`、`/api/downloads/windows`、`/api/local/{bootstrap,settings,control}`。
-- **生产部署与运维已完成**：
-  - `.github/workflows/deploy.yml` 已升级为 **GHCR（`ghcr.io/zhangsanszx123-cmd/video-studio`）分层增量推送 + 服务器端短效令牌拉取 + 自动清理旧镜像**（保留 `current-image` / `previous-image`），已成功部署运行；
-  - 生产机（`43.143.85.207`，40GB 盘 / 3Mbps 轻量）已清理历史无用 Docker 镜像与缓存释放 20.8 GB（剩余 ~20 GB），并将线上展示 MP4 压为 `1080P + faststart`（`13~19 MB`、`0.78~1.06 Mbps`），公开访客进 `/export` 默认直播成片 MP4；
-  - 本地案例《真正的不在乎是拿回主动权》（`af987f0c-e4c7-44a2-803f-632335a4f57c`）已同步至生产展示。
-  - `scripts/render-final.mts` 默认 `crf` 由 `18` 调为 `23`，`publish/page.tsx` 返回项目按钮指向 `/projects`。
-- **最终版 Windows 安装包**：`.local/releases/Yingke-Setup-0.1.0-win-x64.exe`（615,439,061 字节，SHA-256 `a11351ea489bb95094aa7f9f0b5ef60bbecdd62434c917cf121c5600e4878d5f`，对应 `e13ec83`）。
+- 分镜密度默认改为“标准 · 约35字一镜”，同步新项目、接口缺省和美漫模板切换；已有明确设置保留。
+- FlowPilot 本机生图已按用户要求移除。旧配置字段载入时丢弃，原素材保留，未缓存历史本机任务提示停用，不转发至付费服务商。
+- SSE 修复：此前只识别 `[DONE]` / EOF，现也处理 `finish_reason:stop`，先保留末帧正文再结束读取，不等待连接关闭；length / content_filter 等非正常结束明确报错，不自动付费重写。
+- 编写阶段进度最高95%，进入校验98%，不再因镜头数达到估算值就显示满格。模拟开放连接与末帧正文测试通过，真实长文改善仍待用户验收；未取得原请求末帧，不能断言先前582秒等待必由此问题引起。
 
-### 3. 前期已提交基线（`f662979` / `2f7148c`）
-- 创作广场、公开只读四步骤工作台、登录前后统一首页、7 项统一音效、温情/扁平美漫解说模板及 Docker 精简渲染镜像均已合入 `main`。
+### 成片渲染失败已修复并复验整片
 
-## 进行中任务
-
-- 无（本地工作区含「Windows 本地安装包」与「生产低带宽性能优化」两批未提交改动，按规范未擅自提交/推送/部署）。
-
-## 关键决策与约束
-
-- `asset-variants/` 独立于 `assets/` 存放，避免干扰原图发现与渲染；派生图按需生成且对 `ffmpeg` 异常静默回退原图。
-- 公开媒体绝不使用跨撤销缓存，必须保留 `no-cache` 每次回源校验可见性，仅在仍公开时返回 `304`。
-- 公开访问、私有隔离、生图防重复计费及 Windows 本地包安全边界详见 `AGENTS.md` 与 `docs/windows-local-package.md`。
-
-## 相关路径
-
-- 低带宽优化：`src/lib/image-variant.ts`、`src/lib/image-variant.test.ts`、`src/lib/assets.ts`、`src/lib/http-range.ts`、`src/lib/http-range.test.ts`、`src/lib/session.ts`、`src/lib/project-media.ts`、`src/lib/public-projects.ts`、`src/lib/public-projects.test.ts`、`src/lib/preview.ts`、`src/app/api/assets/[taskId]/route.ts`、`src/app/api/public/projects/[projectId]/media/[kind]/route.ts`、`src/components/landing-page.tsx`、`src/components/creative-square-preview.tsx`、`src/components/projects-home.tsx`、`src/components/shot-card.tsx`、`src/app/public/projects/page.tsx`、`src/app/projects/[projectId]/storyboard/page.tsx`。
-- Windows 本地包：`packaging/windows/`、`scripts/package-windows.mjs`、`docs/windows-local-package.md`、`src/lib/local-settings.ts`、`src/lib/local-release.ts`、`src/app/api/local/`、`src/app/api/downloads/`、`src/app/help/`、`src/app/downloads/`、`src/app/local/`。
+- 原因证据：失败日志显示 Remotion 请求 `localhost:3000/index.html`，却收到 Next.js 404，而非 Remotion 页面。
+- `src/lib/render-network.ts` 统一分配空闲 IPv4 端口，Chromium 禁用代理并将 localhost 解析到127.0.0.1；成片、旧封面及 smoke 脚本共用。没有停用主应用，没有修改用户浏览器。
+- 原25镜失败任务已恢复为 completed / 100%。只复用原图、配音、字体和音效。成片、快照和原失败日志留在本机用户工作区的 `video-jobs/` 中。
+- 用户在原任务失败后改变了项目设置，因此按原任务 signature / props 快照重建素材副本并重渲染同一任务；没有覆盖当前项目配置。若界面提示历史导出，是快照与当前设置不一致，不代表再次失败。
+- ffprobe：1920×1080，H.264 + AAC，179.84秒，73,243,285字节。首张静帧与90秒抽帧已目视检查，画面、字幕正常，成片铺满。整条视频的主观审片/听音仍待用户验收。
+- 临时恢复脚本 `.local/recover-render.cjs`、smoke/抽帧 `.local/render-network-check/` 被 Git 忽略，不跨机恢复。渲染已完成，新会话不要再次运行恢复脚本（它仅允许失败任务）。
 
 ## 验证结果
 
-- **2026-12-08 SSH 续传修复验证**：`npx tsc --noEmit`、`npx eslint`、`npm test`（103/103）、`npm run build` 均通过；工作流 YAML 解析及全部内联 Bash 语法通过；新增传输测试 3/3（发送端偏移、重试错误码、接收端中断保留/续传/冲突/损坏重置）。Windows 无 WSL/flock，接收端本地测试仅对 flock 使用模拟，Linux CI 将使用真实 flock；真实 SSH 断线、文件锁并发、Docker 导入及线上健康验收尚未执行。未调用收费 API。
-- **此前阶段全量验证（历史记录）**：
-  - `npx tsc --noEmit`：通过
-  - `npm test`：**101/101** 通过（新增覆盖：`parseImageVariant`/`withImageVariant`、WebP `thumb`/`preview` 生成与缓存/回退、删除项目清理 `asset-variants`、`fileRangeResponse` ETag/304、公开图 `ETag/304` 及取消公开后带旧 `If-None-Match` 立刻 `404`）
-  - `npx eslint`：通过
-  - `node scripts/check-render-deps.mjs`：通过
-  - `npm run build`：通过（0 警告、0 错误）
-  - `git diff --check`：通过
-- **待验收 / 未执行项**：
-  - 未提交、推送或触发生产部署；推送部署后需在 `https://douyin.ai-video.site/` 实测分镜页首屏体积与 `304` 命中情况。
-  - Windows 安装包尚待干净 Windows 机器真机验收及正式代码签名；如需上线 `/downloads` 下载，需手动将 `.local/releases/Yingke-Setup-0.1.0-win-x64.exe` 与 `windows.json` 传至生产机并配置 `VIDEO_STUDIO_DOWNLOAD_DIR`。
-  - 本地临时产物（`.local/`、`dist/`）均被 Git 忽略，不跨机恢复。
+- 最新代码：`npx tsc --noEmit`、`npm test`（111/111）、全量 `npx eslint`、`npm run build`、`git diff --check` 均通过。
+- 保持主应用监听3000时，真实离线视频及静帧 smoke 通过；原25镜/约180秒完整视频恢复渲染成功，见上节。
+- Grsai 接入模拟测试覆盖新旧默认、模型/清晰度、节点固定、归属与下载白名单、结果持久化、下载恢复、防重复提交、文本路由、两家密钥隔离、本地配置及错误脱敏。
+- 用户明确授权过仅文本模型实测、排除图片/封面：3次最小请求全部 HTTP 200 / OK；3次程序实际分镜提示词测试中，Gemini 5.9秒、GPT 6.1 Sol 16.8秒均输出1镜并通过校验，GPT 6.2 Sol在120秒测试上限被客户端中止。不能推断服务端未计费；没有自动重试。单镜测试不代表24镜长文速度。
+- Grsai 原 HTTP 400 在上述实测中未复现，不能写成已修复。错误分类改进已验证；没有实现持久化的上游 API 调用错误日志。
+- 未重打 Windows 安装包，未进行干净 Windows 机器验收。此前低带宽和安装包验证均为历史记录。
 
-## 下一步计划
+## 进行中与未解决事项
 
-1. 沿用本轮用户提交/push 授权，提交并推送 SSH 续传修复，在新工作流验收传输与部署；失败时仅重跑该工作流的 deploy job，复用同一归档。不要重跑旧 GHCR/旧整包任务。
-2. 部署完成后抽检线上分镜页 `?variant=thumb|preview` 实际体积（预期 24 镜总流量从 ~24 MB 降至 ~1.2 MB）与二次打开 `304` 命中。
-3. 如导出页仍有首次字体加载压力，再按需推进 `SourceHanSansCN-VF.woff2` 浏览器预览子集化。
+- 无正在执行的渲染任务需要继续等待；上述复验已完成。
+- 用户验收：恢复后的全片、当前设置下的新导出、长分镜 SSE 结束行为、Grsai 生图与封面效果。不要仅为测试再次发起付费生图。
+- GPT 6.2 Sol 原400根因未确认，长分镜慢的原因未确定；模型列表能读取、最小请求成功并不保证长文通道稳定。
+- API 调用目前只有固定安全错误分类，没有完整持久化日志；用户问过日志情况。后续若补日志，记录时间、服务商、模型、状态、耗时、安全错误分类/请求ID，不能写密钥或私人文案。
+- 分镜主图使用共用的 `.thumb-button img` 铺满规则（`object-fit: cover`）。宽矮预览框按比例居中裁边，原图可点开查看。浏览器用两种横框和一种竖框验证了铺满。
+- 合成导出页横屏实时预览和上次成片均按 16:9 占满左栏，窗口较矮时页面可滚动。竖屏保留 9:16，去掉播放器外侧的深色底板。浏览器用桌面高矮窗口、手机及横竖成片切换场景核对了布局（模拟任务状态）。
+- 新项目默认配音 1.10×、配音音量 140%、背景音乐「映刻默认配乐」音量 68%，关闭「画面切换 / 甩镜 / 缩放」。默认字幕得意黑、字号 81、高度 82%。旧项目的存量设置和缺省兼容值保留，可在声音面板手动使用内置音乐。MP3 随应用分发（`public/bgm/december-8.mp3`），预览和导出共用音乐解析，项目删除不会清理内置曲目。已验证原件哈希一致、音频可识别，以及新建、保存、移除和显式设置优先。
+- 已实测原图尺寸：Grsai GPT Image 2.6 的1K横图1672×941，ToAPIs为1696×960；两者都接近16:9，不是预览宽黑边的主要原因。
+
+## 相关路径与恢复入口
+
+- Grsai：`src/lib/grsai.ts`、`image-models.ts`、`storyboard-models.ts`、`providers.ts`、`provider-error.ts`、`assets.ts` 及对应测试。
+- 调用入口：`src/app/api/images/route.ts`、`covers/route.ts`、`publish-copy/route.ts`；分镜：`src/lib/storyboard-response.ts`、`storyboard-stream.test.ts`。
+- 界面：`src/app/projects/[projectId]/setup/page.tsx`、`storyboard/page.tsx`、`src/components/local-api-settings.tsx`、`cover-panel.tsx`、`src/app/help/page.tsx`。
+- 渲染：`src/lib/render-network.ts` / `.test.ts`、`scripts/render-final.mts`、`render-covers.mts`、`render-smoke.mts`；任务格式和路径：`src/lib/video-jobs.ts`。
+- 长期规则见 `AGENTS.md`；启动见 `README.zh-CN.md`；生产见 `docs/production-deployment.md`；本地安装包见 `docs/windows-local-package.md`。
+
+## 历史部署与下一步
+
+- 生产 `deploy/runtime.env` 已写入并核对 `GRSAI_API_KEY`（权限 600）。容器在发布时读取该文件。SSH 归档续传见 `deploy/send-image.mjs`、`receive-release.sh`、`.github/workflows/deploy.yml`。
+- Windows历史安装包在 `.local/releases/`，程序已发生变化；未重新打包，不应把旧安装包当成本轮实现。
+- 下一会话优先确认用户是否能看到/播放恢复后的全片，再按用户指令处理验收或后续改动。先核对任务文件，别重复渲染已完成任务。

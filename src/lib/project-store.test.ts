@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { defaultBgm } from "./bgm-preset";
 
 let dataDir = "";
 let store: typeof import("./project-store");
@@ -47,8 +48,16 @@ test("concurrent saves are serialised and a stale revision is rejected", async (
 test("new projects apply the default comic packaging while explicit styles and render overrides are respected", async () => {
   const project = await store.createProject({ name: "默认模板" });
   assert.equal(project.config.style, "扁平美漫解说");
+  assert.equal(project.config.speechSpeed, 1.1);
   assert.equal(project.render.captionStyle, "comic");
-  assert.equal(project.render.captionPosition, 89);
+  assert.equal(project.render.captionFont, "smiley");
+  assert.equal(project.render.captionSize, 81);
+  assert.equal(project.render.captionPosition, 82);
+  assert.equal(project.render.bgmId, defaultBgm.id);
+  assert.equal(project.render.bgmVolume, .68);
+  assert.equal(project.render.narrationVolume, 1.4);
+  assert.equal(project.render.sfxEnabled?.whoosh, false);
+  assert.equal(project.render.sfxEnabled?.thud, true);
   assert.equal(project.render.showEndCard, false);
   assert.equal(project.render.showProgress, false);
   const saved = await store.getProject(project.id);
@@ -56,9 +65,19 @@ test("new projects apply the default comic packaging while explicit styles and r
   const regular = await store.createProject({ config: { style: "复古美漫" } });
   assert.equal(regular.config.style, "复古美漫");
   assert.equal(regular.render.captionStyle, "douyin");
-  const custom = await store.createProject({ render: { narrationVolume: .5 } });
+  const custom = await store.createProject({ config: { speechSpeed: 1.25 }, render: { narrationVolume: .5, captionSize: 66, sfxEnabled: { whoosh: true } } });
+  assert.equal(custom.config.speechSpeed, 1.25);
   assert.equal(custom.render.captionStyle, "comic");
+  assert.equal(custom.render.captionSize, 66);
   assert.equal(custom.render.narrationVolume, .5);
+  assert.equal(custom.render.sfxEnabled?.whoosh, true);
+  const mutedMusic = JSON.parse(JSON.stringify({ ...project.render, bgmId: undefined }));
+  await store.updateProject(project.id, { render: mutedMusic });
+  assert.equal((await store.getProject(project.id)).render.bgmId, undefined);
+  const { findBgm } = await import("./bgm");
+  const bundled = await findBgm(defaultBgm.id);
+  assert.equal(bundled.type, "audio/mpeg");
+  assert.ok(existsSync(bundled.file));
 });
 
 test("discardEmptyProject only drops untouched projects", async () => {

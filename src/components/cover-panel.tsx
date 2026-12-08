@@ -129,7 +129,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
       <img src={withImageVariant(states[project.tasks[s.id]]?.url || "", "thumb")} alt="" loading="lazy" decoding="async" /><span>{project.shots.indexOf(s) + 1}</span>
     </button>)}</div></div> : <p className="field-note">还没有完成的分镜画面，请回到分镜页生成。</p>}
     {error && <p className="field-error" role="alert">{error}</p>}
-    <div className="cover-export-row"><span className="muted">{anyPending ? "正在调用 AI 生成封面…" : anyReady ? "AI 封面已就绪，可单独重生成或下载原图" : "调用 AI 生图将统一标题风格直接画入封面（按张计费）"}</span>
+    <div className="cover-export-row"><span className="muted">{anyPending ? "正在生成封面…" : anyReady ? "AI 封面已就绪，可单独重生成或下载原图" : "Grsai · GPT Image 2.6 生成 1K 封面（按张计费）"}</span>
       <button type="button" className={`button ${anyReady ? "ghost" : "primary"}`} disabled={locked || readOnly || anyPending || !shot || !(coverText || subtitle)} onClick={() => generate(["3:4", "4:3"])}>{anyPending ? "正在生成封面…" : anyReady ? "重新生成双比例封面" : "一键生成双比例封面"}</button>
     </div>
   </section>;

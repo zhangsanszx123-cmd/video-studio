@@ -6,6 +6,8 @@ import { shotTypes } from "@/lib/contracts";
 import { styleBrief } from "@/lib/visual-styles";
 import { submitImageOnce } from "@/lib/image-submissions";
 import { getProject } from "@/lib/project-store";
+import { normalizeImageModel } from "@/lib/image-models";
+import { grsaiBase, grsaiKey, grsaiImagePayload, submitGrsaiImage } from "@/lib/grsai";
 export const runtime = "nodejs";
 export const POST = studioRoute((request: Request) => withWorkspaceMutation(async () => {
   try {
@@ -28,9 +30,13 @@ export const POST = studioRoute((request: Request) => withWorkspaceMutation(asyn
     ].filter(Boolean).join("\n");
     const resolution = body.resolution ?? "1k";
     if (!["1k", "2k", "4k"].includes(resolution)) throw new Error("图片分辨率请选择1K、2K或4K。");
-    const key = requiredEnv("TOAPIS_API_KEY");
-    const payload = JSON.stringify({ model: "gpt-image-2", prompt, size: body.ratio, resolution, n: 1, response_format: "url" });
+    const model = normalizeImageModel(project.config.imageModel);
+    const useGrsai = model.startsWith("grsai:");
+    const key = useGrsai ? grsaiKey() : requiredEnv("TOAPIS_API_KEY");
+    const grsaiPayload = useGrsai ? grsaiImagePayload(model.slice(6), prompt, body.ratio, resolution) : undefined;
+    const payload = grsaiPayload ? JSON.stringify({ provider: "grsai", node: grsaiBase(), ...grsaiPayload }) : JSON.stringify({ model: "gpt-image-2", prompt, size: body.ratio, resolution, n: 1, response_format: "url" });
     const id = await submitImageOnce({ projectId: project.id, shotId: body.shotId, previousTaskId: body.previousTaskId ?? "", payload }, async () => {
+      if (grsaiPayload) return submitGrsaiImage(grsaiPayload);
       const response = await providerFetch(toapisUrl("/images/generations"), {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: payload,
       });

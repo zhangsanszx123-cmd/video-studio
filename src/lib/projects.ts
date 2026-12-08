@@ -2,12 +2,22 @@ import { NEW_PROJECT_SPEED, normalizeSpeed } from "./script-check";
 import { normalizeCaptionFont } from "./caption-fonts";
 import { normalizeNarrationVolume } from "./audio-volume";
 import { normalizeStoryboardModel } from "./storyboard-models";
+import { DEFAULT_IMAGE_MODEL, normalizeImageModel } from "./image-models";
 import { DEFAULT_STYLE } from "./visual-styles";
 import { resolveSfxEnabled,sfxSlots,type SfxSlot } from "./sfx";
 import { normalizePublishCopy,type PublishCopy } from "./publish-copy";
 import { captionStyles, genres, guessMotion, guessTransition, isKey, motionOptions, platforms, shotTypes, transitionOptions, type RenderSettings, type Shot, type StoryMeta, type StudioConfig } from "./contracts";
-export const defaultConfig: StudioConfig = { ratio:"16:9",pace:"紧凑",style:DEFAULT_STYLE,shotDensity:"精简",imageResolution:"1k",platform:"抖音",genre:"知识",speechSpeed:NEW_PROJECT_SPEED };
+export const defaultConfig: StudioConfig = { imageModel:DEFAULT_IMAGE_MODEL,ratio:"16:9",pace:"紧凑",style:DEFAULT_STYLE,shotDensity:"标准",imageResolution:"1k",platform:"抖音",genre:"知识",speechSpeed:NEW_PROJECT_SPEED };
 export const defaultRender: RenderSettings = { narrationVolume:1,captionFont:"sans",captionStyle:"douyin",captionSize:72,captionPosition:72,bgmVolume:.35,showHook:true,showEndCard:true,showProgress:true,sfx:true,sfxVolume:.6,sfxTransition:true,sfxKeyword:true,sfxOpening:true,sfxEnding:true,watermark:"" };
+// New projects and explicit resets use these values; legacy normalization keeps its original defaults.
+export const newProjectRenderDefaults = {
+  captionFont: "smiley",
+  captionSize: 81,
+  captionPosition: 82,
+  bgmVolume: .68,
+  narrationVolume: 1.4,
+  sfxEnabled: { whoosh: false },
+} satisfies Partial<RenderSettings>;
 export const emptyMeta: StoryMeta = { title:"",hook:"",coverText:"",visualBible:"" };
 export type Project = {
   id:string;name:string;text:string;config:StudioConfig;shots:Shot[];tasks:Record<number,string>;
@@ -53,6 +63,10 @@ export function normalizeConfig(value:unknown):StudioConfig{
   if(!platforms.includes(c.platform as never))c.platform=defaultConfig.platform;
   if(!genres.includes(c.genre as never))c.genre=defaultConfig.genre;
   c.storyboardModel=normalizeStoryboardModel(c.storyboardModel);
+  c.imageModel=normalizeImageModel((value as {imageModel?:unknown}|null)?.imageModel);
+  // Discard retired local-provider settings without changing saved media references.
+  Reflect.deleteProperty(c, "imageProvider");
+  Reflect.deleteProperty(c, "flowpilotModel");
   // Read the stored value, not the merged default: projects saved before speed existed were voiced at 1.0x.
   c.speechSpeed=normalizeSpeed((value as {speechSpeed?:unknown}|null)?.speechSpeed);
   return c;

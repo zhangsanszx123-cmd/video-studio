@@ -607,7 +607,6 @@ body:has(.setup-page) { scrollbar-width: none; }
 .workbench-card { padding: 0; border: 0; background: transparent; grid-template-columns: minmax(0, 3fr) minmax(330px, 2fr); height: 100%; gap: 24px; }
 .workbench-card .shot-thumb { height: 100%; width: 100%; aspect-ratio: auto; align-self: stretch; border-radius: 12px; }
 .workbench-card .thumb-button { height: 100%; width: 100%; }
-.workbench-card .thumb-button img { height: 100%; width: 100%; object-fit: contain; }
 .workbench-card .thumb-empty { height: 100%; min-height: 240px; }
 .workbench-card .shot-content { min-height: 0; overflow-y: auto; padding-right: 8px; padding-bottom: 4px; }
 .workbench-card .shot-head { flex-wrap: wrap; order: 0; }
@@ -839,6 +838,8 @@ body:has(.setup-page) { scrollbar-width: none; }
 .export-ready { margin-left: 8px; color: var(--ok); }
 .export-view-note { margin-left: auto; font-size: 12px; color: #a8afbf; }
 .export-player-stage { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; background: #08090d; border-radius: 6px; overflow: hidden; }
+.export-workbench.is-wide .export-player-stage { flex: none; min-height: 0; aspect-ratio: 16 / 9; }
+.export-workbench.is-vertical .export-player-stage { background: transparent; }
 .export-player-stage .video-preview { border-radius: 0; box-shadow: none; }
 .export-final-player { display: block; width: 100%; max-height: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; }
 .export-final-player.is-vertical { aspect-ratio: 9 / 16; width: auto; max-width: 100%; }
@@ -1031,13 +1032,12 @@ body:has(.setup-page) { scrollbar-width: none; }
   .publish-copy-actions > .muted { flex-basis: 100%; }
 }
 @media (min-width: 960px) and (min-height: 650px) {
-  .app-main:has(.export-workbench) { height: calc(100dvh - 64px); }
-  .export-workbench { height: 100%; }
-  .export-workspace { flex: 1; }
-  .export-player-stage { container-type: size; }
-  .export-player-stage .video-preview.is-wide { width: min(100cqw, calc(100cqh * 16 / 9)); }
+  .app-main:has(.export-workbench.is-vertical) { height: calc(100dvh - 64px); }
+  .export-workbench.is-vertical { height: 100%; }
+  .export-workbench.is-vertical .export-workspace { flex: 1; }
+  .export-workbench.is-vertical .export-player-stage { container-type: size; }
+  .export-workbench.is-wide .export-settings-side { contain: size; }
   .export-player-stage .video-preview.is-vertical, .export-final-player.is-vertical { width: min(100cqw, calc(100cqh * 9 / 16)); max-width: none; }
-  .export-final-player:not(.is-vertical) { width: min(100cqw, calc(100cqh * 16 / 9)); }
 }
 @media (max-width: 1100px) {
   .export-workspace { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }

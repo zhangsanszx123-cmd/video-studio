@@ -57,12 +57,13 @@ export default function Export() {
   const live = speech && speech.id === speechId ? speech : undefined;
   if (!project.shots.length) return <div className="page"><div className="empty-state"><h2>还没有分镜</h2><p>先在上一步拆分分镜，再回来合成。</p><button className="button primary" onClick={() => router.push(`/projects/${project.id}/storyboard`)}>去做分镜</button></div></div>;
   const props = previewProps(project, states, { speech: live, publicProjectId: readOnly ? project.id : undefined });
+  const vertical = (showFinal ? job.ratio : props.ratio) === "9:16";
   const choose = (mode: "live" | "final") => setSelection({ signature, jobId: job?.id, mode });
   async function navigate(step: "storyboard" | "publish") {
     try { await save(); router.push(`/projects/${project.id}/${step}`); }
     catch { setNotice("保存失败，请重试。"); }
   }
-  return <div className="page export-workbench">
+  return <div className={`page export-workbench ${vertical ? "is-vertical" : "is-wide"}`}>
     <div className="page-head setup-heading">
       <span className="setup-step-mark" aria-hidden="true">03</span><h1>合成<span className="setup-title-accent">导出</span></h1><p>让每个镜头连成故事。</p>
     </div>
@@ -76,7 +77,7 @@ export default function Export() {
           <span className="export-view-note">{showFinal ? current ? "成片已就绪" : "设置已变更，需重新出片" : live ? "真实配音 · 逐字卡点" : "估算时长 · 暂无配音"}</span>
         </div>
         <div className="export-player-stage">
-          {showFinal ? <video key={job.id} className={`export-final-player ${job.ratio === "9:16" ? "is-vertical" : ""}`} controls playsInline preload="metadata" src={job.url} aria-label="已生成成片预览" />
+          {showFinal ? <video key={job.id} className={`export-final-player ${vertical ? "is-vertical" : ""}`} controls playsInline preload="metadata" src={job.url} aria-label="已生成成片预览" />
             : checkingFinal ? <div className="empty-state" role="status"><p className="muted">正在加载成片状态…</p></div>
             : <VideoPreview props={props} />}
         </div>

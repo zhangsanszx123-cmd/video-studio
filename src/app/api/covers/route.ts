@@ -6,29 +6,13 @@ import { assetTypes, ensureImageAsset, rememberImageTask } from "@/lib/assets";
 import { buildCoverPrompt, type CoverAspect } from "@/lib/cover-prompt";
 import { submitImageOnce } from "@/lib/image-submissions";
 import { getProject } from "@/lib/project-store";
-import { errorResponse, providerFetch, requiredEnv, toapisUrl } from "@/lib/providers";
+import { errorResponse } from "@/lib/providers";
+import { grsaiBase, grsaiKey, grsaiImagePayload, submitGrsaiImage } from "@/lib/grsai";
 export const runtime = "nodejs";
 
 const COVER_SHOT_SLOT: Record<CoverAspect, number> = { "3:4": 10034, "4:3": 10043 };
 
-async function uploadReferenceImage(file: string, apiKey: string): Promise<string> {
-  const bytes = await readFile(file);
-  const ext = path.extname(file).slice(1).toLowerCase();
-  const mime = assetTypes[ext] || "image/png";
-  const form = new FormData();
-  form.append("file", new Blob([bytes], { type: mime }), `cover-source.${ext || "png"}`);
-  const response = await providerFetch(toapisUrl("/uploads/images"), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: form,
-  });
-  const data = await response.json();
-  const url = data?.data?.url ?? data?.url;
-  if (typeof url !== "string" || !url.startsWith("http")) throw new Error("上传封面底图到服务商失败，未收到图片地址。");
-  return url;
-}
-
-/** Generates a 3:4 or 4:3 AI cover image by uploading the chosen shot image and applying unified cover typography. */
+/** Covers always use Grsai GPT Image 2.6 with the chosen shot as a reference. */
 export const POST = studioRoute((request: Request) => withWorkspaceMutation(async () => {
   try {
     const body = await request.json();
@@ -52,23 +36,15 @@ export const POST = studioRoute((request: Request) => withWorkspaceMutation(asyn
       subtitle: coverText ? subtitle : "",
       ratio,
     });
-    const rawResolution = project.config.imageResolution ?? "1k";
-    const resolution = ["1k", "2k", "4k"].includes(rawResolution) ? rawResolution : "1k";
-    const key = requiredEnv("TOAPIS_API_KEY");
-    const dedupPayload = JSON.stringify({ model: "gpt-image-2", sourceTaskId, prompt, size: ratio, resolution, n: 1, response_format: "url" });
+    grsaiKey();
+    const grsaiPayload = grsaiImagePayload("gpt-image-2.6", prompt, ratio, "1k");
+    const dedupPayload = JSON.stringify({ provider: "grsai", node: grsaiBase(), sourceTaskId, ...grsaiPayload });
     const previousTaskId = typeof body.previousTaskId === "string" ? body.previousTaskId : project.covers?.tasks?.[ratio] ?? "";
 
     const id = await submitImageOnce({ projectId: project.id, shotId: COVER_SHOT_SLOT[ratio], previousTaskId, payload: dedupPayload }, async () => {
-      const imageUrl = await uploadReferenceImage(sourceFile, key);
-      const bodyPayload = JSON.stringify({ model: "gpt-image-2", prompt, image_urls: [imageUrl], size: ratio, resolution, n: 1, response_format: "url" });
-      const response = await providerFetch(toapisUrl("/images/generations"), {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: bodyPayload,
-      });
-      const data = await response.json();
-      if (typeof data.id !== "string") throw new Error("未收到封面图片任务 ID。");
-      return data.id;
+      const bytes = await readFile(sourceFile);
+      const mime = assetTypes[path.extname(sourceFile).slice(1)] || "image/png";
+      return submitGrsaiImage({ ...grsaiPayload, images: [`data:${mime};base64,${bytes.toString("base64")}`] });
     });
     await rememberImageTask(id);
     return Response.json({ id, ratio, prompt, message: `${ratio} 封面生成任务已提交。` });

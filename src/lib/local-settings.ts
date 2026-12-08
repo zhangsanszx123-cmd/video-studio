@@ -3,9 +3,10 @@ import { timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withLock } from "./lock";
+import { GRSAI_NODES } from "./grsai";
 
-export const localKeys = ["TOAPIS_API_KEY", "VOLCENGINE_TTS_API_KEY", "TIKHUB_API_KEY"] as const;
-const fields = [...localKeys, "TOAPIS_BASE_URL", "VOLCENGINE_TTS_VOICE_ID"] as const;
+export const localKeys = ["GRSAI_API_KEY", "TOAPIS_API_KEY", "VOLCENGINE_TTS_API_KEY", "TIKHUB_API_KEY"] as const;
+const fields = [...localKeys, "GRSAI_BASE_URL", "TOAPIS_BASE_URL", "VOLCENGINE_TTS_VOICE_ID"] as const;
 type Settings = Partial<Record<typeof fields[number], string>>;
 export const localMode = () => process.env.YINGKE_LOCAL_MODE === "1" && !!process.env.YINGKE_LOCAL_TOKEN;
 const file = () => path.join(/*turbopackIgnore: true*/ process.env.YINGKE_LOCAL_HOME || "", "settings.json");
@@ -30,7 +31,7 @@ export async function loadLocalSettings(): Promise<Settings> {
 }
 export async function localSettingsSummary() {
   const data = await loadLocalSettings();
-  return { configured: Object.fromEntries(localKeys.map(key => [key, !!data[key]])), baseUrl: data.TOAPIS_BASE_URL || "https://toapis.cn/v1", voiceId: data.VOLCENGINE_TTS_VOICE_ID || "multi_female_mizai_v3_uranus_bigtts" };
+  return { configured: Object.fromEntries(localKeys.map(key => [key, !!data[key]])), grsaiBaseUrl: data.GRSAI_BASE_URL || GRSAI_NODES[0], baseUrl: data.TOAPIS_BASE_URL || "https://toapis.cn/v1", voiceId: data.VOLCENGINE_TTS_VOICE_ID || "multi_female_mizai_v3_uranus_bigtts" };
 }
 export async function saveLocalSettings(input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("配置格式无效。");
@@ -48,6 +49,9 @@ export async function saveLocalSettings(input: unknown) {
     const url = new URL(base);
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error("请填写有效的 API 地址，不包含密钥或查询参数。");
     settings.TOAPIS_BASE_URL = base;
+    const grsai = typeof patch.GRSAI_BASE_URL === "string" ? patch.GRSAI_BASE_URL.trim().replace(/\/$/, "") : settings.GRSAI_BASE_URL || GRSAI_NODES[0];
+    if (!GRSAI_NODES.some(node => node === grsai)) throw new Error("Grsai 节点请选择国内或全球官方节点。");
+    settings.GRSAI_BASE_URL = grsai;
     settings.VOLCENGINE_TTS_VOICE_ID = typeof patch.VOLCENGINE_TTS_VOICE_ID === "string" ? patch.VOLCENGINE_TTS_VOICE_ID.trim() : settings.VOLCENGINE_TTS_VOICE_ID || "multi_female_mizai_v3_uranus_bigtts";
     await mkdir(path.dirname(file()), { recursive: true });
     await writeFile(`${file()}.tmp`, JSON.stringify(settings, null, 2), { mode: 0o600 });
