@@ -8,6 +8,10 @@
 - 程序默认安装到 `%LOCALAPPDATA%\Programs\Yingke`；项目与素材在 `%LOCALAPPDATA%\Yingke\data`，用户自己的密钥在 `%LOCALAPPDATA%\Yingke\settings.json`。升级和卸载保留用户数据。备份前先退出程序，再备份整个 `Yingke` 数据目录；配置文件含密钥，不要公开。
 - 本机账号与网站账号、本机广场与官网广场互相独立。本地「公开」不会上传到官网，默认也不开放局域网访问。
 
+发布页的「发送到抖音」需要用户电脑上已安装 Google Chrome。首次在助手打开的窗口扫码登录，浏览器配置按本机工作区保存在 `%LOCALAPPDATA%\Yingke\douyin-browser`，再次打开助手时可复用会话。助手上传项目当前导出的成片、带入发布文案，并按比例上传项目里已保存的 3:4 竖封面和 4:3 横封面。若无法确认封面保存结果，页面会提示手动核对。最终发布由用户在抖音页面确认。关闭该窗口后可处理下一条视频。浏览器配置包含登录状态，请作为本机私有数据保管。
+
+Windows 源码开发可在项目根目录运行 `npm run dev:local`。先停止占用 3000 端口的普通开发实例。该命令仅监听本机回环地址，沿用当前项目数据并在默认浏览器打开已授权的项目列表。开发助手的浏览器配置放在 Git 忽略的 `.local/dev-local-mode/`。
+
 ## 构建
 
 在 Windows x64 构建机准备 Node.js（当前构建使用 Node 24）、FFmpeg/ffprobe、Chrome Headless Shell，以及 NSIS 3.11 编译器。浏览器可用 `node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser({chromeMode:'headless-shell'})"` 准备。

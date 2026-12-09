@@ -89,6 +89,19 @@ test("discardEmptyProject only drops untouched projects", async () => {
   assert.ok(existsSync(projectFile(used.id)));
 });
 
+test("automatic projects use new project defaults and can hand off to the manual workbench", async () => {
+  const manual = await store.createProject({});
+  const automatic = await store.createProject({ generationMode: "automatic", config: { ratio: "9:16" }, render: { captionSize: 40 } });
+  const saved = await store.getProject(automatic.id);
+  assert.equal(saved.generationMode, "automatic");
+  assert.deepEqual(saved.config, manual.config);
+  assert.deepEqual(saved.render, manual.render);
+  const switched = await store.updateProject(saved.id, { generationMode: null, step: 4 });
+  assert.equal(switched.generationMode, undefined);
+  assert.equal(switched.step, 4);
+  assert.deepEqual(switched.render, manual.render);
+});
+
 test("editing narration keeps publish copy, and covers/step 4 are validated", async () => {
   const p = await store.createProject({ name: "发布", text: "甲乙", shots: [{ id: 1, narration: "甲乙", imagePrompt: "x" }] });
   const withCopy = await store.updateProject(p.id, { publish: { titles: ["标题"], description: "", hashtags: [], basis: "abc" } });

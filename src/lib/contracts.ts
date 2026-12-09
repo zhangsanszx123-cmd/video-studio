@@ -48,7 +48,7 @@ export type RenderSettings = {
   /** Fixed corner text such as a disclaimer; empty hides it. */
   watermark?: string;
 };
-export type StoryMeta = { title: string; hook: string; coverText: string; visualBible: string };
+export type StoryMeta = { title: string; hook: string; coverText: string; coverSubtitle?: string; visualBible: string };
 
 export function isKey<T extends object>(map: T, value: unknown): value is keyof T {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(map, value);

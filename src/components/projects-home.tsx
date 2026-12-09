@@ -6,7 +6,7 @@ import { defaultConfig,isProjectId,projectSteps,type Project } from "@/lib/proje
 import { withImageVariant } from "@/lib/image-variant";
 
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
-function stageOf(p:Project){if(p.finalVideoId)return {label:"已成片",value:3};if(!p.shots.length)return {label:p.text.trim()?"待拆分镜":"待写文案",value:p.text.trim()?.5:0};const done=Object.keys(p.tasks).length/p.shots.length;return {label:p.step===3?"待合成":"制作分镜",value:1+Math.min(1,done)};}
+function stageOf(p:Project){if(p.generationMode==="automatic")return {label:"全自动生成",value:p.finalVideoId?2.5:p.shots.length?1+Object.keys(p.tasks).length/p.shots.length:p.text.trim()?.5:0};if(p.finalVideoId)return {label:"已成片",value:3};if(!p.shots.length)return {label:p.text.trim()?"待拆分镜":"待写文案",value:p.text.trim()?.5:0};const done=Object.keys(p.tasks).length/p.shots.length;return {label:p.step===3?"待合成":"制作分镜",value:1+Math.min(1,done)};}
 
 type Legacy={board:{shots?:{narration:string}[];config?:object;tasks?:object}|null;draft:{text?:string}|null};
 /** Pre-project drafts from the first version of the app; never deleted, so they can be re-imported. */
@@ -43,18 +43,18 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
     setError("");
     try{const p=await importLegacy(legacy);setProjects(list=>[p,...list]);}catch(e){setError(e instanceof Error?e.message:"导入失败。");}
   }
-  async function create(){
+  async function create(automatic=false){
     if(createPending.current)return;
     createPending.current=true;setCreating(true);setError("");setCreateError("");
     try{
-      const r=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:`新项目 ${projects.length+1}`}),signal:AbortSignal.timeout(30_000)});
+      const r=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:`新项目 ${projects.length+1}`,...(automatic?{generationMode:"automatic"}:{})}),signal:AbortSignal.timeout(30_000)});
       const p=await r.json();
       if(!r.ok)throw new Error(p.error||"创建项目失败。");
       if(typeof p.id!=="string"||!isProjectId(p.id))throw new Error("项目返回格式不正确，请刷新列表确认创建结果。");
       setProjects(list=>[p,...list]);
       // Start a full navigation: a stalled client router must not strand a saved project on the home page.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- intentionally reload after creation to recover from the observed stalled client router
-      window.location.assign(`/projects/${p.id}/setup`);
+      window.location.assign(`/projects/${p.id}/${automatic?"auto":"setup"}`);
     }catch(e){
       setCreateError(e instanceof Error&&e.name==="TimeoutError"?"创建请求等待超时，项目可能已保存。请先刷新列表确认，避免重复创建。":e instanceof Error?e.message:"创建项目失败。");
     }finally{createPending.current=false;setCreating(false);}
@@ -76,11 +76,11 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
     finally{setSharing(null);}
   }
   const filtered=projects.filter(p=>`${p.name} ${p.text} ${p.meta?.title||""}`.includes(query.trim()));
-  const href=(p:Project)=>`/projects/${p.id}/${projectSteps[(p.shots.length?p.step:1)-1].slug}`;
+  const href=(p:Project)=>`/projects/${p.id}/${p.generationMode==="automatic"?"auto":projectSteps[(p.shots.length?p.step:1)-1].slug}`;
   return <div className="lp">
     <SiteHeader signedIn={signedIn} active="projects" />
     <main className="lp-projects lp-container" id="my-projects" aria-label="我的项目">
-      <div className="section-bar"><div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}><h2>我的项目 <span className="count">{projects.length}</span></h2><button className="button primary" disabled={creating} onClick={create}>{creating?"正在创建…":"新建视频项目"}</button></div><input className="input search" type="search" aria-label="搜索项目" placeholder="搜索名称、标题或文案" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+      <div className="section-bar"><div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}><h2>我的项目 <span className="count">{projects.length}</span></h2><button className="button primary" disabled={creating} onClick={()=>create(true)}>{creating?"正在创建…":"全自动生成"}</button><button className="button secondary" disabled={creating} onClick={()=>create()}>新建分步项目</button></div><input className="input search" type="search" aria-label="搜索项目" placeholder="搜索名称、标题或文案" value={query} onChange={e=>setQuery(e.target.value)}/></div>
       <p className="field-note">项目默认私有。选择“公开到广场”后，任何人都能查看文案、分镜提示词、图片、配音和成片，后续保存的修改同步展示。编辑和制作仍仅限作者。</p>
       {createError&&<div className="banner is-error" role="alert">{createError}</div>}
       {error&&<div className="banner is-error" role="alert">{error}</div>}
@@ -98,7 +98,7 @@ export default function Projects({account}: {account: {legacyWorkspace: boolean}
           <div className="project-foot"><span className={stage.value===3?"is-done":""}>{stage.label}</span><span>{p.shots.length?`${p.shots.length} 镜 · `:""}{dateFormat.format(p.updatedAt)}</span></div>
         </div>
       </Link><div className="project-sharing"><button type="button" className="link-button" disabled={sharing!==null} onClick={()=>share(p)}>{sharing===p.id?"保存中…":p.isPublic?"取消公开":"公开到广场"}</button>{p.isPublic?<Link href={`/public/projects/${p.id}`} className="link-button">查看广场作品 ↗</Link>:<span className="muted">仅自己可见</span>}</div><button type="button" className="card-delete" aria-label={`删除项目 ${p.meta?.title||p.name}`} title="删除项目" onClick={()=>remove(p)}>删除</button></div>;})}</div>
-      :<div className="empty-state"><h2>{query?"没有匹配的项目":"还没有项目"}</h2><p>{query?"换个关键词试试。":"新建一个项目，粘贴你的口播文案就能开始。"}</p>{!query&&<button className="button primary" disabled={creating} onClick={create}>新建视频项目</button>}</div>}
+      :<div className="empty-state"><h2>{query?"没有匹配的项目":"还没有项目"}</h2><p>{query?"换个关键词试试。":"新建一个项目，粘贴你的口播文案就能开始。"}</p></div>}
       {hasLegacy&&<p className="legacy-note muted">这个浏览器里还保存着旧版草稿。<button className="link-button" onClick={reimport}>重新导入旧版草稿</button></p>}
     </main>
   </div>;

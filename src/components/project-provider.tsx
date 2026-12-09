@@ -5,7 +5,7 @@ import { usePathname,useRouter } from "next/navigation";
 import { isEmptyProject,normalizeProject,projectSteps,type Project } from "@/lib/projects";
 import { normalizeVisualStyle } from "@/lib/visual-styles";
 import type { PublicWorkbench } from "@/lib/public-workbench-types";
-type ContextValue={project:Project;readOnly:boolean;publicSnapshot?:PublicWorkbench;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;saveState:"saved"|"dirty"|"saving"|"failed";locked:boolean;setLocked:(locked:boolean)=>void};
+type ContextValue={project:Project;readOnly:boolean;publicSnapshot?:PublicWorkbench;getCurrentProject:()=>Project;update:(patch:Partial<Project>|((project:Project)=>Partial<Project>))=>void;save:()=>Promise<void>;saveState:"saved"|"dirty"|"saving"|"failed";locked:boolean;setLocked:(locked:boolean)=>void};
 const MAX_AUTOSAVE_RETRIES=3,AUTOSAVE_RETRY_MS=2000;
 const Context=createContext<ContextValue|null>(null);
 export function useProject(){const value=useContext(Context);if(!value)throw new Error("项目尚未加载。");return value;}
@@ -68,7 +68,7 @@ export default function ProjectProvider({id,children,readOnly=false,initialSnaps
     const timer=setTimeout(()=>{save().catch(()=>{});},delay);return()=>clearTimeout(timer);
   },[project,saveState,save]);
   const loadedId=project?.id;
-  useEffect(()=>{const loaded=current.current;if(loaded&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
+  useEffect(()=>{const loaded=current.current;if(loaded&&!loaded.generationMode&&active>=0&&loaded.step!==active+1)update({step:(active+1) as Project["step"]});},[active,loadedId,update]);
   useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(locked){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",before);return()=>window.removeEventListener("beforeunload",before);},[locked]);
   async function navigate(step:number){if(locked)return;if(readOnly){router.push(`/projects/${id}/${projectSteps[step].slug}`);return;}if(step>0&&!project?.text.trim()){setError("请先填写文案。");return;}if(step>=2&&!project?.shots.length){setError("请先在第二步拆分分镜。");return;}try{update({step:(step+1) as Project["step"]});await save();router.push(`/projects/${id}/${projectSteps[step].slug}`);}catch{}}
   async function home(){
@@ -83,15 +83,17 @@ export default function ProjectProvider({id,children,readOnly=false,initialSnaps
     }catch{}
   }
   if(!project)return <div className="app-loading"><span className="brand-mark" aria-hidden>映</span><p role="status">{error||"正在打开项目…"}</p>{error&&<Link className="button ghost" href="/">返回项目列表</Link>}</div>;
-  return <Context.Provider value={{project,readOnly,publicSnapshot:initialSnapshot,update,save,saveState,locked,setLocked}}><div className={`app-shell${readOnly ? " project-viewer" : ""}`}>
+  const automatic=!readOnly&&project.generationMode==="automatic";
+  const autoUrl=`/projects/${id}/auto`;
+  return <Context.Provider value={{project,readOnly,publicSnapshot:initialSnapshot,getCurrentProject:()=>current.current!,update,save,saveState,locked,setLocked}}><div className={`app-shell${readOnly ? " project-viewer" : ""}`}>
     <header className="app-header">
       <button className="brand" disabled={locked} onClick={home} aria-label="返回项目列表"><span className="brand-mark" aria-hidden>映</span><span className="brand-name">映刻</span></button>
       <span className="header-divider" aria-hidden/>
       <strong className="header-project" title={project.name}>{project.name}</strong>
-      <nav className="stepper" aria-label="视频制作流程">{projectSteps.map((step,index)=><button key={step.slug} aria-current={active===index?"step":undefined} className={active===index?"is-current":index<active?"is-done":""} disabled={locked} onClick={()=>navigate(index)}><span aria-hidden>{index<active?"✓":index+1}</span>{step.title}</button>)}</nav>
+      {automatic ? <span className="stepper">全自动生成</span> : <nav className="stepper" aria-label="视频制作流程">{projectSteps.map((step,index)=><button key={step.slug} aria-current={active===index?"step":undefined} className={active===index?"is-current":index<active?"is-done":""} disabled={locked} onClick={()=>navigate(index)}><span aria-hidden>{index<active?"✓":index+1}</span>{step.title}</button>)}</nav>}
       <span className={`save-state is-${saveState}`} role="status">{readOnly?"公开项目 · 仅作者可编辑":saveState==="saving"?"保存中":saveState==="failed"?"保存失败":saveState==="dirty"?"有未保存的修改":"已保存"}</span>
     </header>
     {error&&<div className="banner is-error" role="alert"><span>{error}</span>{conflicted?<button className="link-button" onClick={()=>{dirty.current=false;try{localStorage.removeItem(`yingke-project-draft:${id}`);}catch{}window.location.reload();}}>放弃本窗口修改并载入最新版本</button>:<button className="link-button" onClick={()=>{failures.current=0;stopped.current=false;save().catch(()=>{});}}>重试保存</button>}</div>}
-    <main className="app-main">{children}</main>
+    <main className="app-main">{automatic&&pathname!==autoUrl?<div className="empty-state"><Link className="button primary" href={autoUrl}>打开全自动生成</Link></div>:children}</main>
   </div></Context.Provider>;
 }

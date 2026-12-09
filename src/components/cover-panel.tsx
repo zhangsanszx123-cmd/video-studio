@@ -24,7 +24,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
   const baseSrc = shot && states[project.tasks[shot.id]]?.url ? withImageVariant(states[project.tasks[shot.id]]!.url!, "preview") : "";
   const meta = project.meta;
   const coverText = (meta.coverText || meta.hook || meta.title).trim();
-  const subtitle = meta.title.trim();
+  const subtitle = (meta.coverSubtitle ?? "").trim();
   const autoPrompt = shot ? buildCoverPrompt({
     coverText: coverText || subtitle,
     subtitle: coverText ? subtitle : "",
@@ -85,7 +85,7 @@ export default function CoverPanel({ states }: { states: Record<string, ImageSta
     <header className="publish-section-head"><h2>AI 封面生成</h2><span className="muted">3:4 / 4:3 · 手写标题风格</span></header>
     <div className="field-grid">
       <label className="field"><span>封面大字</span><input className="input" maxLength={12} value={meta.coverText} placeholder={meta.hook || "不填则用开头钩子"} disabled={locked || readOnly} onChange={e => setMeta({ coverText: e.target.value })} /></label>
-      <label className="field"><span>副标题（可不填）</span><input className="input" maxLength={30} value={meta.title} disabled={locked || readOnly} onChange={e => setMeta({ title: e.target.value })} /></label>
+      <label className="field"><span>副标题（可不填）</span><input className="input" maxLength={30} placeholder="留空则不显示副标题" value={meta.coverSubtitle ?? ""} disabled={locked || readOnly} onChange={e => setMeta({ coverSubtitle: e.target.value })} /></label>
     </div>
     <details>
       <summary>封面生图提示词（奶白与浅黄手写大字，按标题长度自动排版，可微调）</summary>

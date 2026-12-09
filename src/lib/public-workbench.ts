@@ -49,7 +49,7 @@ export async function getPublicWorkbench(id: string): Promise<PublicWorkbench> {
     };
     project.coverUrl = Object.values(states).find(s => s.url)?.url;
     const coverShotId = source.covers?.shotId ?? source.shots[0]?.id;
-    const coverSignature = (task: string | undefined) => JSON.stringify({ task, coverText: (source.meta.coverText || source.meta.hook || source.meta.title).trim(), title: source.meta.title.trim() });
+    const coverSignature = (task: string | undefined) => JSON.stringify({ task, coverText: (source.meta.coverText || source.meta.hook || source.meta.title).trim(), title: (source.meta.coverSubtitle ?? "").trim() });
     const summarize = (jobId: string | undefined, kind: "final" | "covers"): Job | undefined => {
       if (!jobId) return;
       try {

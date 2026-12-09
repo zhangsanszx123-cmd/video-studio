@@ -59,8 +59,23 @@ export function narrationBasis(text: string) {
   return hash.toString(16);
 }
 
+/** Formats description and hashtags into a single publish body textarea value. */
+export function formatPublishBody(copy: Pick<PublishCopy, "description" | "hashtags">) {
+  const tags = copy.hashtags.map(t => `#${t}`).join(" ");
+  return [copy.description.trim(), tags].filter(Boolean).join("\n\n");
+}
+
+/** Splits a unified publish body back into description and trailing #hashtags. */
+export function splitPublishBody(body: string): Pick<PublishCopy, "description" | "hashtags"> {
+  const trimmed = body.trim();
+  const match = trimmed.match(/(?:^|\s)((?:#[^\s#,，、]+(?:[\s,，、]+|$))+)$/);
+  if (!match) return { description: trimmed, hashtags: [] };
+  const tagText = match[1];
+  const description = trimmed.slice(0, trimmed.length - tagText.length).trim();
+  return { description, hashtags: parseHashtags(tagText) };
+}
+
 /** Text ready to paste into a publishing page. */
 export function publishText(copy: PublishCopy, titleIndex = copy.selected ?? 0) {
-  const tags = copy.hashtags.map(t => `#${t}`).join(" ");
-  return [copy.titles[titleIndex], copy.description, tags].filter(Boolean).join("\n\n");
+  return [copy.titles[titleIndex], formatPublishBody(copy)].filter(Boolean).join("\n\n");
 }

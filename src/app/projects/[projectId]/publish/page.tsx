@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import CoverPanel from "@/components/cover-panel";
+import DouyinPublishAction from "@/components/douyin-publish-action";
 import { useProject } from "@/components/project-provider";
 import PublishCopyPanel from "@/components/publish-copy";
 import { useImageTasks } from "@/lib/client";
@@ -23,9 +24,10 @@ export default function Publish() {
       <CoverPanel states={states} />
       <PublishCopyPanel />
     </div>
-    <footer className="publish-footer"><button className="button ghost" disabled={locked} onClick={() => navigate(`/projects/${project.id}/export`)}><span aria-hidden="true">←</span> 上一步：合成导出</button>
+    <footer className="publish-footer"><button className="button ghost publish-footer-back" disabled={locked} onClick={() => navigate(`/projects/${project.id}/export`)}><span aria-hidden="true">←</span> 上一步：合成导出</button>
       <div className="publish-footer-meta"><span className={`setup-save is-${saveState}`} role="status"><span aria-hidden="true">{saveState === "saved" ? "✓" : saveState === "failed" ? "!" : "·"}</span>{{ saved: "已保存", dirty: "有未保存的修改", saving: "保存中…", failed: "保存失败" }[saveState]}</span><span>{project.config.platform || "抖音"} · 封面与发布文案</span></div>
-      <button className="button secondary large" disabled={locked} onClick={() => navigate("/projects")}>保存并返回项目 <span aria-hidden="true">→</span></button>
+      <button className="button secondary large publish-footer-save" disabled={locked} onClick={() => navigate("/projects")}>保存并返回项目 <span aria-hidden="true">→</span></button>
+      {!readOnly && <DouyinPublishAction key={project.id} />}
     </footer>
   </div>;
 }

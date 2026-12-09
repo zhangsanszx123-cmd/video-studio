@@ -39,7 +39,7 @@ test("Grsai models, resolutions, provider isolation, persistent polling, downloa
   try {
     assert.equal(normalizeConfig({}).imageModel, "toapis:gpt-image-2");
     const project = await createProject({ config: { ratio: "16:9" } });
-    assert.equal(project.config.imageModel, "grsai:gpt-image-2");
+    assert.equal(project.config.imageModel, "grsai:gpt-image-2.6");
     await updateProject(project.id, { config: { ...project.config, imageModel: "toapis:gpt-image-2" } });
     assert.equal((await getProject(project.id)).config.imageModel, "toapis:gpt-image-2");
     for (const model of ["gpt-image-2", "gpt-image-2.5", "gpt-image-2.6"]) {

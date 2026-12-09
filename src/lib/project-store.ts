@@ -28,11 +28,17 @@ export async function listProjects({ purgeAbandoned = true } = {}){
   return projects.filter(p=>!removed.has(p.id)).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
 export function createProject(input:unknown){return withWorkspaceMutation(async()=>{
+  const automatic=!!input&&typeof input==="object"&&"generationMode" in input&&input.generationMode==="automatic";
+  if(automatic){
+    const draft=input as {name?:unknown;text?:unknown};
+    input={name:draft.name,text:draft.text};
+  }
   const requested=(input&&typeof input==="object"?input:{}) as {config?:{style?:unknown};render?:Partial<Project["render"]>};
   const initialRender={...defaultRender,...renderDefaults(packOf(requested.config?.style??defaultConfig.style)),...newProjectRenderDefaults,bgmId:defaultBgm.id};
   const now=Date.now();
   const p:Project={id:randomUUID(),name:"未命名项目",text:"",config:{...defaultConfig},shots:[],tasks:{},step:1,createdAt:now,updatedAt:now,meta:{...emptyMeta},render:normalizeRender(initialRender),isPublic:false,revision:0};
   const project=apply(p,input&&typeof input==="object"?{...input,config:{...defaultConfig,...("config" in input&&input.config&&typeof input.config==="object"?input.config:{})}}:input);
+  if(automatic)project.generationMode="automatic";
   if(requested.render&&typeof requested.render==="object"){
     const {sfxTransition,sfxEnabled}=requested.render;
     project.render=normalizeRender({...initialRender,...requested.render,sfxEnabled:{
@@ -46,6 +52,7 @@ function apply(project:Project,value:unknown):Project {
   const input=value as Record<string,unknown>;const next={...project};
   if(typeof input.name==="string")next.name=input.name.trim().slice(0,80)||"未命名项目";
   if(typeof input.isPublic==="boolean")next.isPublic=input.isPublic;
+  if(input.generationMode===null)delete next.generationMode;
   if(typeof input.text==="string"){if(input.text.length>10000)throw new Error("文案不能超过10000字。");next.text=input.text;}
   if(input.config&&typeof input.config==="object"){
     const c=normalizeConfig(input.config);

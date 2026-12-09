@@ -5,7 +5,7 @@ export const imageModels = [
   { id: "toapis:gpt-image-2", label: "ToAPIs · GPT Image 2", highResolution: true },
 ] as const;
 export type ImageModel = typeof imageModels[number]["id"];
-export const DEFAULT_IMAGE_MODEL: ImageModel = "grsai:gpt-image-2";
+export const DEFAULT_IMAGE_MODEL: ImageModel = "grsai:gpt-image-2.6";
 export const LEGACY_IMAGE_MODEL: ImageModel = "toapis:gpt-image-2";
 export function normalizeImageModel(value: unknown): ImageModel {
   return imageModels.find(m => m.id === value)?.id ?? LEGACY_IMAGE_MODEL;

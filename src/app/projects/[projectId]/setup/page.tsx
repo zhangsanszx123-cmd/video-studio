@@ -70,7 +70,7 @@ export default function Setup() {
     finally { setMoving(false); }
   }
   const saveLabel = readOnly ? "公开项目 · 仅作者可编辑" : { saved: "修改已自动保存", dirty: "有未保存的修改", saving: "正在保存…", failed: "保存失败，请重试" }[saveState];
-  return <div className="page setup-page">
+  return <div className="page setup-page manual-setup-page">
     <div className="page-head setup-heading"><span className="setup-step-mark" aria-hidden="true">01</span><h1>文案<span className="setup-title-join">与</span><span className="setup-title-accent">方向</span></h1><p>写好文案，选定画面风格，开始制作你的视频。</p></div>
     <div className="setup-layout">
       <section className="surface script-editor" aria-label="文案编辑">

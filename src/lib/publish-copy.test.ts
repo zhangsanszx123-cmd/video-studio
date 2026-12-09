@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { narrationBasis, normalizePublishCopy, parseHashtags, publishCopyMessages, publishText } from "./publish-copy";
+import { formatPublishBody, narrationBasis, normalizePublishCopy, parseHashtags, publishCopyMessages, publishText, splitPublishBody } from "./publish-copy";
 
 test("normalizePublishCopy cleans, dedupes and clamps model output", () => {
   const copy = normalizePublishCopy({
@@ -41,4 +41,12 @@ test("hashtag parsing and narration fingerprint", () => {
 test("prompt asks for titles within the platform limit", () => {
   assert.match(publishCopyMessages({ text: "x", platform: "小红书", genre: "知识" })[0].content, /不超过20字/);
   assert.match(publishCopyMessages({ text: "x", platform: "视频号", genre: "知识" })[0].content, /不超过16字/);
+});
+
+test("formatPublishBody and splitPublishBody round-trip description and trailing hashtags", () => {
+  const formatted = formatPublishBody({ description: "一条简介", hashtags: ["财经", "康波周期"] });
+  assert.equal(formatted, "一条简介\n\n#财经 #康波周期");
+  assert.deepEqual(splitPublishBody(formatted), { description: "一条简介", hashtags: ["财经", "康波周期"] });
+  assert.deepEqual(splitPublishBody("只有简介没有标签"), { description: "只有简介没有标签", hashtags: [] });
+  assert.deepEqual(splitPublishBody("#财经 #理财"), { description: "", hashtags: ["财经", "理财"] });
 });

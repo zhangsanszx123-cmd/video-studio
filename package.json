@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "node scripts/dev-local.mjs",
     "build": "next build",
     "package:windows": "node scripts/package-windows.mjs",
     "start": "next start",
@@ -18,6 +19,7 @@
     "@remotion/player": "4.0.548",
     "@remotion/renderer": "4.0.548",
     "next": "16.4.6",
+    "playwright-core": "1.65.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "remotion": "4.0.548",

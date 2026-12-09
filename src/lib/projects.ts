@@ -31,6 +31,7 @@ export type Project = {
   speechStale?:boolean;
   /** Incremented on every save; clients send it back so concurrent saves can be detected. */
   revision?:number;
+  generationMode?:"automatic"|null;
   publish?:PublishCopy;
   /** Publish-page cover choices: selected shot, optional custom prompt, AI cover image tasks, and legacy render job. */
   covers?:{shotId?:number;jobId?:string;prompt?:string;tasks?:{"3:4"?:string;"4:3"?:string}};
@@ -89,7 +90,8 @@ export function normalizeRender(value:unknown):RenderSettings{
 }
 export function normalizeMeta(value:unknown):StoryMeta{
   const m=(value&&typeof value==="object"?value:{}) as Record<string,unknown>;
-  return {title:str(m.title,60),hook:str(m.hook,40),coverText:str(m.coverText,40),visualBible:str(m.visualBible,1500)};
+  const coverSubtitle=str(m.coverSubtitle,40);
+  return {title:str(m.title,60),hook:str(m.hook,40),coverText:str(m.coverText,40),...(coverSubtitle?{coverSubtitle}:{}),visualBible:str(m.visualBible,1500)};
 }
 /** Fills fields introduced after a project was first saved, so old projects keep working. */
 export function normalizeProject(value:Project):Project{
