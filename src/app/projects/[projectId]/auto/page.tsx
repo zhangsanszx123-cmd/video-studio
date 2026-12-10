@@ -115,7 +115,7 @@ export default function AutomaticPage() {
           <p>{progress ? [progress.stage, progress.detail].filter(Boolean).join(" · ") : "正在保存项目…"}</p>
           <progress max={100} value={progress?.value} aria-label="当前阶段进度" />
         </div>}
-        {error && <p className="field-error" role="alert">{error}</p>}
+        {error && <div className="field-error" role="alert"><p>{error}</p>{error.includes("VOLCENGINE_TTS_API_KEY") && <Link className="button secondary" href="/local/settings">打开本地 API 配置</Link>}</div>}
         <p className="field-note">生成期间请保留此页面。已保存的进度可以继续，完成后可在工作台预览、下载和确认发布。</p>
       </section>
     </div>

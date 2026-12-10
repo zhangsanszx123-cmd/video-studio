@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -8,18 +10,32 @@ if (process.platform !== 'win32') throw new Error('Windows local mode requires W
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const next = fileURLToPath(new URL('../node_modules/next/dist/bin/next', import.meta.url));
+const localHome = fileURLToPath(new URL('../.local/dev-local-mode', import.meta.url));
+const tokenFile = path.join(localHome, 'dev-token');
+
+function loadOrCreateDevToken() {
+  try {
+    const existing = readFileSync(tokenFile, 'utf8').trim();
+    if (/^[a-f0-9]{64}$/.test(existing)) return existing;
+  } catch { /* First dev-local run or missing file. */ }
+  const created = randomBytes(32).toString('hex');
+  mkdirSync(localHome, { recursive: true });
+  writeFileSync(tokenFile, `${created}\n`, { encoding: 'utf8', mode: 0o600 });
+  return created;
+}
+
 const port = '3000';
 const origin = `http://localhost:${port}`;
-const token = randomBytes(32).toString('hex');
+const token = loadOrCreateDevToken();
 const bootstrap = `${origin}/api/local/bootstrap?page=projects&token=${token}`;
-const server = spawn(process.execPath, [next, 'dev', '--hostname', '127.0.0.1', '--port', port], {
+const server = spawn(process.execPath, [next, 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', port], {
   cwd: root,
   stdio: 'inherit',
   env: {
     ...process.env,
     APP_URL: origin,
     YINGKE_LOCAL_MODE: '1',
-    YINGKE_LOCAL_HOME: fileURLToPath(new URL('../.local/dev-local-mode', import.meta.url)),
+    YINGKE_LOCAL_HOME: localHome,
     YINGKE_LOCAL_TOKEN: token,
   },
 });

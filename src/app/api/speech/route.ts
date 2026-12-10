@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { speechDirectory, speechPath } from "@/lib/speech-assets";
 import { normalizeSpeed } from "@/lib/script-check";
 import { makeCaptions, toSrt, type TimedWord } from "@/lib/subtitles";
+import { isSpeechPermissionError, speechPermissionError } from "@/lib/speech-provider-error";
 export const runtime = "nodejs";
 export const POST = studioRoute(async function POST(request: Request) {
   try {
@@ -51,5 +52,10 @@ export const POST = studioRoute(async function POST(request: Request) {
     await mkdir(speechDirectory(), { recursive: true });
     await Promise.all([writeFile(speechPath(id,"mp3"),audio),writeFile(speechPath(id,"json"),JSON.stringify({text,captions,words,speed})),writeFile(speechPath(id,"srt"),toSrt(captions))]);
     return new Response(new Uint8Array(audio), { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Id": id, "Content-Disposition": 'inline; filename="mizai.mp3"' } });
-  } catch (error) { return errorResponse(error); }
+  } catch (error) {
+    if (isSpeechPermissionError(error)) {
+      return Response.json({ error: speechPermissionError }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+    }
+    return errorResponse(error);
+  }
 });

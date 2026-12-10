@@ -1,11 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { mkdir, stat } from "node:fs/promises";
 import type { Page, chromium as Chromium } from "playwright-core";
 import { findImageAsset } from "./assets";
-import { attachDouyinVideo, douyinUploadUrl, fillDouyinCopy, waitForDouyinPublication } from "./douyin-browser";
+import { attachDouyinVideo, douyinUploadUrl, fillDouyinCopy, selectDouyinAiDeclaration, waitForDouyinPublication } from "./douyin-browser";
 import { douyinCoverRatios, fillDouyinCovers, type DouyinCovers } from "./douyin-covers";
 import { localMode } from "./local-settings";
 import { getProject } from "./project-store";
@@ -61,8 +60,10 @@ async function run(task: Task, source: Awaited<ReturnType<typeof douyinUploadSou
     const profile = path.join(home, "douyin-browser", profileId);
     await mkdir(profile, { recursive: true });
     // Resolve the Windows package's installed dependency at runtime. A bundled
-    // external import generates a .next junction to the build machine's dependency.
-    const requireLocal = createRequire(path.join(/* turbopackIgnore: true */ process.cwd(), "package.json"));
+    // external import generates a .next junction to the build machine's dependency,
+    // while webpack rewrites static createRequire() calls to undefined.
+    const { createRequire } = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ "node:module");
+    const requireLocal = createRequire(path.join(/* webpackIgnore: true */ /* turbopackIgnore: true */ process.cwd(), "package.json"));
     const { chromium }: { chromium: typeof Chromium } = requireLocal("playwright-core");
     const context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: false, timeout: 20_000, viewport: null });
     context.on("close", () => {
@@ -84,7 +85,10 @@ async function run(task: Task, source: Awaited<ReturnType<typeof douyinUploadSou
       task.status = "covers";
       await fillDouyinCovers(page, source.covers);
     }
-    task.status = copyReady ? "review" : "manual";
+    // Cover dialogs can rerender and reset publish settings, so apply the AI
+    // declaration last and verify it before handing the page to the user.
+    const declarationReady = await selectDouyinAiDeclaration(page).then(() => true).catch(() => false);
+    task.status = copyReady && declarationReady ? "review" : "manual";
   } catch {
     if (!task.active) return;
     if (!task.page) {

@@ -457,6 +457,7 @@ html:has(.setup-page) { scroll-padding-top: 76px; }
 .automatic-page .setup-layout .setup-settings { justify-content: flex-start; }
 .automatic-page .runner-steps li[aria-current="step"] { box-shadow: inset 3px 0 0 var(--setup-accent); }
 .automatic-page .runner-progress progress { width: 100%; }
+.automatic-page .field-error .button { margin-top: 10px; color: var(--text); }
 @media (max-width: 760px) {
   .automatic-page .script-editor .script-textarea { min-height: 220px; }
 }

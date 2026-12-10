@@ -55,6 +55,63 @@ export async function fillDouyinCopy(page: Page, copy: { title: string; descript
   }
 }
 
+const aiDeclarationText = "内容由AI生成";
+
+async function aiDeclarationChecked(page: Page) {
+  const checked = page.locator([
+    `label:has-text("${aiDeclarationText}") input[type="radio"]:checked`,
+    `label:has-text("${aiDeclarationText}") input[type="checkbox"]:checked`,
+    `[role="radio"][aria-checked="true"]:has-text("${aiDeclarationText}")`,
+    `[role="checkbox"][aria-checked="true"]:has-text("${aiDeclarationText}")`,
+  ].join(", "));
+  if (await checked.count()) return true;
+
+  // In the current editor the collapsed row displays the chosen declaration as
+  // plain text, while the option list is only present after the row is opened.
+  const labels = page.getByText("自主声明", { exact: true }).filter({ visible: true });
+  return labels.evaluateAll((nodes, selected) => nodes.some(node => {
+    let container = node.parentElement;
+    for (let depth = 0; container && depth < 4; depth += 1, container = container.parentElement) {
+      const text = container.textContent?.replace(/\s/g, "") ?? "";
+      if (text.includes(selected) && text.length < 80) return true;
+    }
+    return false;
+  }), aiDeclarationText);
+}
+
+export async function selectDouyinAiDeclaration(page: Page) {
+  if (!isDouyinEditor(page.url())) throw new Error("Creator editor is unavailable");
+  if (await aiDeclarationChecked(page)) return;
+
+  const declaration = page.getByText("自主声明", { exact: true }).filter({ visible: true });
+  await declaration.first().waitFor({ state: "visible", timeout: 15_000 });
+  await declaration.first().click();
+
+  const optionText = page.getByText(aiDeclarationText, { exact: true }).filter({ visible: true });
+  await optionText.last().waitFor({ state: "visible", timeout: 5_000 });
+  await optionText.last().click({ force: true });
+
+  if (!await aiDeclarationChecked(page)) {
+    const input = page.locator([
+      `label:has-text("${aiDeclarationText}") input[type="radio"]`,
+      `label:has-text("${aiDeclarationText}") input[type="checkbox"]`,
+      `input[type="radio"]:near(:text("${aiDeclarationText}"))`,
+      `input[type="checkbox"]:near(:text("${aiDeclarationText}"))`,
+    ].join(", ")).last();
+    await input.evaluate(node => {
+      if (!(node instanceof HTMLInputElement)) throw new Error("AI declaration input is unavailable");
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "checked")?.set;
+      setter?.call(node, true);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  const confirm = page.getByRole("button", { name: /^(确定|确认|完成)$/ }).filter({ visible: true });
+  if (await confirm.count()) await confirm.last().click();
+  if (!await aiDeclarationChecked(page)) throw new Error("AI declaration was not selected");
+}
+
 export async function dismissDouyinTopicSuggestions(page: Page) {
   if (!isDouyinEditor(page.url())) throw new Error("Creator editor is unavailable");
   const editor = page.locator(descriptionField).filter({ visible: true });
